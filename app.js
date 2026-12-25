@@ -53,6 +53,7 @@ async function pedir(corpo, conexao) {
   try { j = JSON.parse(await resp.text()); } catch (e) {
     throw new Error('O Postador não reconheceu o app. Confira se o código novo foi publicado como Nova versão.');
   }
+  if (j.erro === 'Pedido desconhecido.') j.erro = 'Essa função precisa do código novo do Postador. Cole, salve e publique como Nova versão.';
   if (!j.ok) throw Object.assign(new Error(j.erro || 'Não deu certo.'), { senha: j.senha, painel: j.posts ? j : null });
   return j;
 }
@@ -106,6 +107,7 @@ function perguntar(titulo, texto, sim, campo) {
 function abrir(v) {
   vista = v;
   ['clipping', 'posts', 'post', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
+  document.querySelectorAll('#cabeca [data-c]').forEach((c) => { c.hidden = c.dataset.c !== v; });
   document.querySelectorAll('#abas button').forEach((b) => {
     if (b.dataset.t === (v === 'post' ? 'posts' : v)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
@@ -225,11 +227,13 @@ $('p-nova').onclick = async () => {
 
 let imagens = {};      // imagem de cada post, só na memória
 let gerada = null;     // imagem nova, esperando você escolher
+let prompt = null;     // prompt escrito para o post aberto
+let editado = null;    // texto mudado e ainda não salvo
 const mudou = () => { const t = $('d-texto'), p = painel && painel.posts.find((x) => x.id === aberto); return vista === 'post' && t && p && t.value !== p.texto; };
 async function podeSair() {
   if (ocupado) { avisar('Espere terminar.'); return false; }
   if (mudou() && !await perguntar('Sair sem salvar?', 'O texto que você mudou será perdido.', 'Sair')) return false;
-  gerada = null;
+  gerada = null; editado = null;
   return true;
 }
 $('d-voltar').onclick = async () => { if (await podeSair()) abrir('posts'); };
@@ -238,9 +242,10 @@ function desenharPost() {
   const p = painel && painel.posts.find((x) => x.id === aberto);
   if (!p) { abrir('posts'); return; }
   const corpo = $('d-corpo'), botao = (t, classe, acao) => el('button', { type: 'button', className: 'bt ' + classe, onclick: acao }, t);
-  const voltar = (r) => { if (!r) return; imagens = {}; gerada = null; abrir('posts'); };
+  const voltar = (r) => { if (!r) return; imagens = {}; gerada = null; editado = null; abrir('posts'); };
   const ficar = (r) => { if (r) desenharPost(); };
-  const partes = [el('h1', {}, 'Post ' + p.id)];
+  const partes = [];
+  $('d-titulo').textContent = 'Post ' + p.id;
 
   if (p.status === 'Publicado') {
     partes.push(el('p', { className: 'apoio' }, p.obs), el('p', { className: 'lido' }, p.texto));
@@ -250,10 +255,10 @@ function desenharPost() {
   if (p.status === 'Erro') partes.push(el('p', { className: 'erro' }, 'Não consegui confirmar a publicação. Veja no LinkedIn se ele saiu antes de aprovar de novo. ' + p.obs));
   if (p.status === 'Aprovado') partes.push(el('p', { className: 'apoio' }, 'Na fila: sai ' + quandoFoi(p.quando)));
 
-  const texto = el('textarea', { id: 'd-texto', value: p.texto, aria: { label: 'Texto do post' } });
+  const texto = el('textarea', { id: 'd-texto', value: editado && editado.id === p.id ? editado.texto : p.texto, aria: { label: 'Texto do post' } });
   const conta = el('span'), salvar = botao('Salvar texto', 'neutro', async () => ficar(await fazer({ acao: 'salvar', id: p.id, texto: texto.value })));
   const contar = () => { conta.textContent = texto.value.length + ' de 3000'; conta.className = texto.value.length > 3000 ? 'ruim' : ''; salvar.hidden = texto.value === p.texto; };
-  texto.oninput = contar; contar();
+  texto.oninput = () => { editado = { id: p.id, texto: texto.value }; contar(); }; contar();
   partes.push(texto, el('p', { className: 'conta' }, conta));
 
   // Se você mexeu no texto, ele é salvo antes de qualquer decisão
@@ -265,7 +270,7 @@ function desenharPost() {
   const foto = el('div');
   if (gerada && gerada.id === p.id) {
     foto.append(el('img', { src: gerada.dados, alt: 'Imagem nova para o post ' + p.id }), el('div', { className: 'dupla largo' },
-      botao('Usar esta', 'principal', async () => { const r = await fazer({ acao: 'usar', id: p.id }); if (r) { imagens[p.id] = gerada.dados; gerada = null; desenharPost(); } }),
+      botao('Usar esta', 'principal', async () => { const r = await comTexto({ acao: 'usar', id: p.id }); if (r) { imagens[p.id] = gerada.dados; gerada = null; desenharPost(); } }),
       botao('Não usar', 'neutro', () => { gerada = null; desenharPost(); })));
   } else if (p.imagem) {
     if (imagens[p.id]) foto.append(el('img', { src: imagens[p.id], alt: 'Imagem do post ' + p.id }));
@@ -277,10 +282,32 @@ function desenharPost() {
   }
   partes.push(foto);
 
-  const gerar = botao(p.imagem ? 'Gerar outra imagem' : 'Gerar imagem', 'neutro', async () => {
+  const gerar = botao(p.imagem ? 'Gerar outra' : 'Gerar imagem', 'neutro', async () => {
     const r = await comTexto({ acao: 'gerar', id: p.id }, 'Criando a imagem. Leva uns 20 segundos…');
     if (r && r.imagem) { gerada = { id: p.id, dados: r.imagem }; desenharPost(); }
   });
+  const pedirPrompt = botao('Criar prompt', 'neutro', async () => {
+    const r = await comTexto({ acao: 'prompt', id: p.id }, 'Escrevendo o prompt…');
+    if (r && r.prompt) { prompt = { id: p.id, texto: r.prompt }; desenharPost(); $('d-prompt').scrollIntoView({ block: 'center' }); }
+  });
+  const enviar = botao('Enviar imagem pronta', 'neutro', () => { $('d-arquivo').value = ''; $('d-arquivo').click(); });
+  $('d-arquivo').onchange = async () => {
+    const arq = $('d-arquivo').files[0];
+    if (!arq) return;
+    let dados;
+    try { dados = await encolher(arq); } catch (e) { return avisar('Não consegui abrir essa imagem. Tente JPG ou PNG.', true); }
+    const r = await comTexto({ acao: 'enviarimagem', id: p.id, imagem: dados }, 'Enviando a imagem…');
+    if (r) { imagens[p.id] = dados; gerada = null; prompt = null; desenharPost(); }
+  };
+  const bloco = el('div');
+  if (prompt && prompt.id === p.id) {
+    const caixa = el('textarea', { id: 'd-prompt', rows: 8, readOnly: true, value: prompt.texto, aria: { label: 'Prompt da imagem' } });
+    bloco.append(caixa, el('p', { className: 'apoio' }, 'Cole no Gemini com o seu emblema anexado. Depois toque em Enviar imagem pronta.'),
+      el('div', { className: 'dupla largo' },
+        botao('Copiar', 'principal', async () => { try { await navigator.clipboard.writeText(prompt.texto); avisar('Prompt copiado.'); } catch (e) { caixa.focus(); caixa.select(); avisar('Toque em Copiar no menu que apareceu.'); } }),
+        el('a', { className: 'bt neutro', href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Abrir o Gemini')));
+  }
+  const imagem = [el('h2', {}, 'Imagem'), el('div', { className: 'dupla' }, gerar, pedirPrompt), bloco, enviar];
   const descartar = botao('Descartar', 'texto perigo', async () => { if (await perguntar('Descartar o post ' + p.id + '?', 'Ele sai do app e do Telegram, mas continua na planilha.', 'Descartar')) voltar(await fazer({ acao: 'descartar', id: p.id })); });
   const semImagem = p.imagem && !gerada ? botao('Tirar a imagem', 'texto', async () => { const r = await fazer({ acao: 'semimagem', id: p.id }); delete imagens[p.id]; ficar(r); }) : '';
 
@@ -294,17 +321,27 @@ function desenharPost() {
           const r = await comTexto({ acao: 'publicar', id: p.id }, 'Publicando…');
           if (r) { filtro = 'publicados'; voltar(r); } else if (painel) abrir('posts');
         }
-      }), gerar, semImagem,
-      botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))));
+      }),
+      botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))), el('div', { className: 'botoes' }, ...imagem, semImagem));
   } else {
     partes.push(el('div', { className: 'botoes' }, salvar,
       botao('Aprovar' + (painel.horarios[0] ? ' · sai ' + quandoFoi(painel.horarios[0]) : ''), 'principal', async () => { const r = await comTexto({ acao: 'aprovar', id: p.id }); if (r) { filtro = 'fila'; voltar(r); } }),
       botao('Pedir mudança', 'neutro', async () => {
         const t = await perguntar('O que mudar?', 'Em branco, o Gemini escreve outra versão do zero.' + (mudou() ? ' As suas mudanças no texto serão perdidas.' : ''), 'Refazer', 'Ex.: mais curto, sem lista');
-        if (t !== null) ficar(await fazer({ acao: 'refazer', id: p.id, texto: t }, 'Reescrevendo…'));
-      }), gerar, semImagem, descartar));
+        if (t !== null) { const r = await fazer({ acao: 'refazer', id: p.id, texto: t }, 'Reescrevendo…'); if (r) { editado = null; prompt = null; } ficar(r); }
+      })), el('div', { className: 'botoes' }, ...imagem, semImagem, descartar));
   }
   corpo.replaceChildren(...partes);
+}
+/** Deixa a arte em JPG com até 1600 pixels: leve para enviar e nítida no LinkedIn. */
+async function encolher(arq) {
+  const foto = await createImageBitmap(arq);
+  const k = Math.min(1, 1600 / Math.max(foto.width, foto.height));
+  const tela = el('canvas', { width: Math.round(foto.width * k), height: Math.round(foto.height * k) });
+  const c = tela.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, tela.width, tela.height);
+  c.drawImage(foto, 0, 0, tela.width, tela.height);
+  return tela.toDataURL('image/jpeg', 0.9);
 }
 const local = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 
@@ -476,6 +513,8 @@ async function apiExemplo(p) {
   if (p.acao === 'tirar') post.status = 'Rascunho';
   if (p.acao === 'publicar') { post.status = 'Publicado'; post.obs = 'Publicado (exemplo)'; }
   if (p.acao === 'descartar') fazConta.posts.splice(fazConta.posts.indexOf(post), 1);
+  if (p.acao === 'enviarimagem') post.imagem = false;
+  if (p.acao === 'prompt') return Object.assign(base(), { prompt: 'Prompt de exemplo: ilustração quadrada, fundo grafite, título curto no topo.' });
   if (p.acao === 'gerar') throw new Error('Nos dados de exemplo não dá para gerar imagem.');
   return base();
 }

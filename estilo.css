@@ -34,12 +34,18 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .erro,.ruim{color:var(--erro);margin:0}
 .faixa{background:#33260c;color:#ffd68a;border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:15px}
 .faixa button{text-decoration:underline;font-weight:600;min-height:28px}
-.estado{font-size:14px;color:var(--apoio);margin:0;min-height:22px}
-.topo{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.estado{font-size:14px;color:var(--ouro);margin:4px 0 0}
+.estado:empty{display:none}
+#t-app{padding-top:0}
+#cabeca{position:sticky;top:0;z-index:2;background:var(--fundo);margin:0 -20px 14px;padding:calc(env(safe-area-inset-top) + 8px) 20px 10px;border-bottom:1px solid var(--linha)}
+#cabeca h1{font-size:24px}
+#cabeca .seg{margin:4px 0 0}
+#a-exemplo{margin-top:calc(env(safe-area-inset-top) + 12px)}
+.topo{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .vazio{color:var(--apoio);margin:28px 0 16px}
 .largo{width:100%;margin-top:12px}
 
-.crc{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:12px 14px;border:1px solid var(--linha);border-radius:12px}
+.crc{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid var(--linha);border-radius:12px}
 .crc b{display:block;font-size:16px}
 .crc a{display:inline-block;padding:6px 0 2px}
 .crc small{display:block;color:var(--apoio);font-size:14px}
@@ -59,7 +65,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .linha span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 
 .voltar{margin-left:-4px;font-weight:400}
-#d-corpo textarea{min-height:46vh;margin-top:14px}
+#d-corpo textarea{margin-top:4px}
+#d-texto{min-height:46vh}
+#d-corpo h2{margin-bottom:8px}
+a.bt{display:grid;place-items:center;text-decoration:none}
 #d-corpo img{display:block;width:100%;border-radius:12px;margin-top:12px}
 .conta{display:flex;justify-content:space-between;font-size:14px;color:var(--apoio);margin:6px 0 0}
 .lido{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -77,10 +86,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .ajustes .bt{font-weight:400;padding:0}
 footer{margin-top:28px;color:var(--apoio);font-size:14px}
 
-#abas{position:fixed;inset:auto 0 0;display:flex;background:rgba(0,0,0,.94);border-top:1px solid var(--linha);padding:0 8px env(safe-area-inset-bottom)}
+#abas{position:fixed;inset:auto 0 0;display:flex;background:var(--fundo);z-index:2;border-top:1px solid var(--linha);padding:0 8px env(safe-area-inset-bottom)}
 #abas button{flex:1;min-height:58px;color:var(--apoio);font-size:15px;text-align:center}
 #abas [aria-current]{color:var(--ouro);font-weight:600}
-#aviso{position:fixed;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-width:560px;margin:0 auto;background:#35332d;border-radius:12px;padding:13px 16px;overflow-wrap:anywhere}
+#aviso{position:fixed;z-index:3;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-width:560px;margin:0 auto;background:#35332d;border-radius:12px;padding:13px 16px;overflow-wrap:anywhere}
 #caixa{width:min(520px,calc(100% - 32px));border:1px solid var(--linha);border-radius:16px;background:#0f0f0e;color:var(--texto);padding:20px}
 #caixa::backdrop{background:rgba(0,0,0,.7)}
 #caixa h2{margin:0;font-size:20px;color:var(--texto)}

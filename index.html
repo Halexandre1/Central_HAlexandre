@@ -35,10 +35,26 @@
 
 <main id="t-app" class="tela" hidden>
   <p class="faixa" id="a-exemplo" hidden>Dados de exemplo. <button type="button" id="a-sair-exemplo">Conectar o meu</button></p>
-  <p class="estado" id="a-estado" role="status"></p>
+  <header id="cabeca">
+    <div data-c="clipping" hidden><div class="topo"><h1>Clipping Fiscal</h1></div></div>
+    <div data-c="posts" hidden>
+      <div class="topo"><h1>Posts</h1><button type="button" class="bt texto" id="p-nova">Nova ideia</button></div>
+      <div class="seg" id="p-filtro" role="group" aria-label="Quais posts">
+        <button type="button" data-v="rascunhos" aria-pressed="true">Rascunhos</button>
+        <button type="button" data-v="fila" aria-pressed="false">Fila</button>
+        <button type="button" data-v="publicados" aria-pressed="false">Publicados</button>
+      </div>
+    </div>
+    <div data-c="post" hidden>
+      <div class="topo"><button type="button" class="bt texto voltar" id="d-voltar">‹ Posts</button><h1 id="d-titulo"></h1></div>
+    </div>
+    <div data-c="robos" hidden>
+      <div class="topo"><h1>Robôs</h1><button type="button" class="bt texto" id="b-conferir">Conferir agora</button></div>
+    </div>
+    <p class="estado" id="a-estado" role="status"></p>
+  </header>
 
   <section id="v-clipping" hidden>
-    <h1>Clipping Fiscal</h1>
     <div class="crc" id="crc"></div>
     <div class="seg" id="n-horas" role="group" aria-label="Período">
       <button type="button" data-v="24" aria-pressed="true">24 horas</button>
@@ -47,23 +63,11 @@
     <div id="n-corpo"></div>
   </section>
 
-  <section id="v-posts" hidden>
-    <div class="topo"><h1>Posts</h1><button type="button" class="bt texto" id="p-nova">Nova ideia</button></div>
-    <div class="seg" id="p-filtro" role="group" aria-label="Quais posts">
-      <button type="button" data-v="rascunhos" aria-pressed="true">Rascunhos</button>
-      <button type="button" data-v="fila" aria-pressed="false">Fila</button>
-      <button type="button" data-v="publicados" aria-pressed="false">Publicados</button>
-    </div>
-    <div id="p-corpo"></div>
-  </section>
+  <section id="v-posts" hidden><div id="p-corpo"></div></section>
 
-  <section id="v-post" hidden>
-    <button type="button" class="bt texto voltar" id="d-voltar">‹ Posts</button>
-    <div id="d-corpo"></div>
-  </section>
+  <section id="v-post" hidden><div id="d-corpo"></div><input type="file" id="d-arquivo" accept="image/*" hidden></section>
 
   <section id="v-robos" hidden>
-    <div class="topo"><h1>Robôs</h1><button type="button" class="bt texto" id="b-conferir">Conferir agora</button></div>
     <div id="b-corpo"></div>
     <h2>Este aparelho</h2>
     <label class="tempo" id="r-tempo-c"><span>Pedir o código depois de</span>
