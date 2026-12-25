@@ -88,11 +88,12 @@ function avisar(t, longo) {
 $('aviso').onclick = () => { $('aviso').hidden = true; };
 
 /** Pergunta antes de agir. Com campo, devolve o texto; sem campo, true. Cancelar devolve null. */
-function perguntar(titulo, texto, sim, campo) {
+function perguntar(titulo, texto, sim, campo, inicial) {
   return new Promise((fim) => {
     $('x-titulo').textContent = titulo; $('x-texto').textContent = texto || ''; $('x-texto').hidden = !texto;
     $('x-sim').textContent = sim;
-    $('x-campo').hidden = campo === undefined; $('x-campo').value = ''; $('x-campo').placeholder = campo || '';
+    $('x-opcoes').hidden = true; $('x-dupla').hidden = false;
+    $('x-campo').hidden = campo === undefined; $('x-campo').value = inicial || ''; $('x-campo').placeholder = campo || '';
     $('x-campo').setAttribute('aria-label', titulo);
     const sair = (v) => { $('caixa').close(); fim(v); };
     $('x-sim').onclick = () => sair(campo === undefined ? true : $('x-campo').value.trim());
@@ -100,6 +101,20 @@ function perguntar(titulo, texto, sim, campo) {
     $('caixa').oncancel = (e) => { e.preventDefault(); sair(null); };
     $('caixa').showModal();
     (campo === undefined ? $('x-titulo') : $('x-campo')).focus();
+  });
+}
+
+/** Mostra várias opções, uma por linha: [código, título, explicação]. Cancelar devolve null. */
+function escolher(titulo, texto, opcoes) {
+  return new Promise((fim) => {
+    $('x-titulo').textContent = titulo; $('x-texto').textContent = texto; $('x-texto').hidden = !texto;
+    $('x-campo').hidden = true; $('x-dupla').hidden = true; $('x-opcoes').hidden = false;
+    const sair = (v) => { $('caixa').close(); fim(v); };
+    $('x-opcoes').replaceChildren(...opcoes.map(([v, t, s], i) => el('button', { type: 'button', className: 'bt ' + (i ? 'neutro' : 'principal'), onclick: () => sair(v) }, t, el('small', {}, s))),
+      el('button', { type: 'button', className: 'bt texto', onclick: () => sair(null) }, 'Voltar ao texto'));
+    $('x-nao').onclick = () => sair(null);
+    $('caixa').oncancel = (e) => { e.preventDefault(); sair(null); };
+    $('caixa').showModal(); $('x-titulo').focus();
   });
 }
 
@@ -195,11 +210,12 @@ function botaoPost(id, texto, antes, depois, pronto) {
   b.onclick = async () => {
     if (viraram[id]) { abrirPosts('rascunhos'); return; }
     if (antes && !await antes()) return;
-    const r = await fazer({ acao: 'ideia', texto }, 'Escrevendo o rascunho…');
+    const direto = pronto && painel && painel.versao >= 2;   // Postador novo guarda o texto pronto sem gastar o Gemini
+    const r = await fazer(direto ? { acao: 'pronto', texto: pronto } : { acao: 'ideia', texto }, direto ? 'Montando o post…' : 'Escrevendo o rascunho…');
     if (r && pronto) {
       // O Gemini pode esquecer a lista: o texto final é montado aqui, com os números exatos
       const novo = Math.max(...r.posts.map((p) => p.id));
-      if (!await fazer({ acao: 'salvar', id: novo, texto: pronto }, 'Colocando o ranking…')) { avisar('O post ' + novo + ' ficou sem o ranking. Descarte e tente de novo.', true); return; }
+      if (!direto && !await fazer({ acao: 'salvar', id: novo, texto: pronto }, 'Colocando o ranking…')) { avisar('O post ' + novo + ' ficou sem o ranking. Descarte e tente de novo.', true); return; }
       viraram[id] = true; depois(); aberto = novo; abrir('post'); avisar('Rascunho pronto. Confira e aprove.'); return;
     }
     if (r) { viraram[id] = true; b.textContent = 'Ver rascunho'; if (depois) depois(); avisar('Rascunho pronto em Posts.'); }
@@ -372,11 +388,34 @@ function desenharPosts() {
     el('small', {}, ['Post ' + p.id, p.status === 'Aprovado' ? 'sai ' + quandoFoi(p.quando) : '', p.imagem ? 'com imagem' : '', p.status === 'Erro' ? 'não saiu' : ''].filter(Boolean).join(' · ')),
     el('span', {}, p.texto))) : [el('p', { className: 'vazio' }, VAZIO[filtro])]));
 }
+let colado = '';       // o que você escreveu em Nova ideia: não se perde se algo falhar
+const parecePronto = (t) => t.length >= 200 || /\n\s*\n/.test(t) || /(^|\s)#[A-Za-zÀ-ÿ]/.test(t);
 $('p-nova').onclick = async () => {
-  const t = await perguntar('Nova ideia', 'Uma frase ou um link. O Gemini escreve o rascunho.', 'Escrever', 'Ex.: retenção de ISS em obra');
-  if (!t) return;
-  const r = await fazer({ acao: 'ideia', texto: t }, 'Escrevendo o rascunho…');
-  if (r) { aberto = Math.max(...r.posts.map((p) => p.id)); abrir('post'); }
+  while (cfg || exemplo) {      // se o app travar no meio, não reabre por cima da tela do código
+    const t = await perguntar('Nova ideia', 'Escreva uma ideia, cole um link ou cole o post já pronto.', 'Continuar', 'Ex.: retenção de ISS em obra', colado);
+    if (t === null) { colado = $('x-campo').value.trim(); return; }
+    if (!t) return;
+    colado = t;
+    let pedido = { acao: 'ideia', texto: t }, andamento = 'Escrevendo o rascunho…';
+    if (parecePronto(t)) {
+      if (t.length > 3000) { avisar('O LinkedIn aceita até 3.000 caracteres. O seu texto tem ' + t.length + '.', true); continue; }
+      const o = await escolher('Parece um post pronto', 'O que eu faço com ele?', [
+        ['pronto', 'Usar como está', 'Não gasta o Gemini'],
+        ['corrigir', 'Só corrigir o português', 'O Gemini não muda as suas ideias'],
+        ['editar', 'Pedir uma mudança', 'Você diz o que o Gemini deve editar'],
+        ['ideia', 'Escrever outro a partir dele', 'O Gemini usa o texto só como ideia']]);
+      if (!o) continue;
+      if (o === 'editar') {
+        const m = await perguntar('O que mudar?', 'Em branco, o Gemini só melhora a clareza.', 'Editar', 'Ex.: mais curto, tom mais leve');
+        if (m === null) continue;
+        pedido = { acao: 'editar', texto: t, pedidoDeMudanca: m };
+      } else pedido = { acao: o, texto: t };
+      andamento = { pronto: 'Guardando o seu texto…', corrigir: 'Corrigindo o português…', editar: 'Editando o seu texto…', ideia: andamento }[o];
+    }
+    const r = await fazer(pedido, andamento);
+    if (r) { colado = ''; aberto = Math.max(...r.posts.map((p) => p.id)); abrir('post'); }
+    return;
+  }
 };
 
 let imagens = {};      // imagem de cada post, só na memória
@@ -655,12 +694,13 @@ const fazConta = { posts: [
 async function apiExemplo(p) {
   await new Promise((r) => setTimeout(r, 250));
   const post = fazConta.posts.find((x) => x.id === p.id);
-  const base = () => ({ ok: true, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
+  const base = () => ({ ok: true, versao: 2, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
     vigia: { quando: Date.now(), itens: [{ nome: 'Postador', ok: true, detalhe: 'Funcionando' }, { nome: 'Robô de Notícias', ok: true, detalhe: 'Funcionando, com 5 fontes' }, { nome: 'Rotina de exemplo', ok: false, detalhe: 'Não roda há 3 dias.' }, { nome: 'Backup', ok: null, detalhe: 'O primeiro sai no domingo.' }] } });
   if (p.acao === 'clipping') return p.so && p.horas === 168 ? { ok: true, itens: null } : { ok: true, quando: Date.now(), erros: [], assuntos: [], itens: [
     { id: 'a', assunto: 'Reforma tributária', titulo: 'Título de exemplo sobre a reforma tributária', resumo: 'O que mudou, em uma linha. Quem é afetado, em outra.', fonte: 'Fonte de exemplo', link: 'https://example.com/' },
     { id: 'b', assunto: 'Notas fiscais e retenções', titulo: 'Título de exemplo sobre retenção de ISS', resumo: 'Resumo curto de exemplo.', fonte: 'Fonte de exemplo', link: 'https://example.com/' }] };
   if (p.acao === 'ideia') fazConta.posts.unshift({ id: Math.max(...fazConta.posts.map((x) => x.id)) + 1, texto: 'Rascunho de exemplo sobre: ' + p.texto, status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false });
+  if (['pronto', 'corrigir', 'editar'].includes(p.acao)) fazConta.posts.unshift({ id: Math.max(...fazConta.posts.map((x) => x.id)) + 1, texto: p.texto, status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false });
   if (p.acao === 'salvar') post.texto = p.texto;
   if (p.acao === 'aprovar') { post.status = 'Aprovado'; post.quando = Date.now() + 4 * 864e5; }
   if (p.acao === 'data') post.quando = p.quando;
