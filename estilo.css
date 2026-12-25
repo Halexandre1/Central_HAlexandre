@@ -63,6 +63,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .filtros{display:grid;gap:12px}
 .dolar{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 0}
 .dolar small{color:var(--apoio);font-size:14px}
+.rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-bottom:1px solid var(--linha)}
+.rodape small{color:var(--apoio);font-size:14px}
+.rodape .bt{flex:none}
 .simples{color:var(--apoio);font-size:15px;margin:0}
 .valor{white-space:nowrap}
 

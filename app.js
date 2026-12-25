@@ -190,12 +190,13 @@ function desenharClipping() {
   corpo.replaceChildren(...partes.flat());
 }
 /** Botão que manda a notícia ou a norma para o Postador escrever o rascunho. */
-function botaoPost(id, texto) {
+function botaoPost(id, texto, antes, depois) {
   const b = el('button', { type: 'button', className: 'bt texto' }, viraram[id] ? 'Ver rascunho' : 'Virar post');
   b.onclick = async () => {
     if (viraram[id]) { abrirPosts('rascunhos'); return; }
+    if (antes && !await antes()) return;
     const r = await fazer({ acao: 'ideia', texto }, 'Escrevendo o rascunho…');
-    if (r) { viraram[id] = true; b.textContent = 'Ver rascunho'; avisar('Rascunho pronto em Posts.'); }
+    if (r) { viraram[id] = true; b.textContent = 'Ver rascunho'; if (depois) depois(); avisar('Rascunho pronto em Posts.'); }
   };
   return b;
 }
@@ -206,7 +207,7 @@ const noticia = (i) => cartao(i.titulo, i.link, i.resumo, i.fonte, botaoPost(i.i
 /* ---------- Alertas ----------
    Lê os mesmos arquivos públicos que o robô do Telegram usa, nos sites do próprio autor.
    Não usa senha, e nada do que está no app é enviado para lá. */
-const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', estreias: '/Estreias_Cinema/estreias.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
+const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', ranking: '/Radar_IA/ranking.json', estreias: '/Estreias_Cinema/estreias.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
 const ASSUNTOS = {
   'Reforma tributária': /\bcbs\b|\bibs\b|reforma tributaria|impostos? seletivo|bens e servicos/,
   'ISS': /\biss(qn)?\b|impostos? sobre servicos/,
@@ -282,11 +283,42 @@ function norma(a) {
 function verIA() {
   const l = doSite('ia');
   if (!l.dados) return espera(l, ['ia']);
-  const dias = l.dados.slice(0, 3);
-  if (!dias.length) return [el('p', { className: 'vazio' }, 'Ainda não há novidades.')];
-  return dias.map((d) => [el('h2', {}, diaMes(d.dia)), (d.destaques || []).slice().sort((a, b) => (b.importancia || 0) - (a.importancia || 0)).map((x) =>
-    cartao(x.titulo, x.link, x.explicacao, [x.empresa, x.categoria].filter(Boolean).join(' · '), botaoPost(x.link, x.titulo + '\n' + semLink(x.explicacao) + '\n' + x.link)))]).flat()
+  const dias = l.dados.slice(0, 3), topo = verTop();
+  if (!dias.length) return [topo, el('p', { className: 'vazio' }, 'Ainda não há novidades.')];
+  return topo.concat(dias.map((d) => [el('h2', {}, 'Novidades de ' + diaMes(d.dia)), (d.destaques || []).slice().sort((a, b) => (b.importancia || 0) - (a.importancia || 0)).map((x) =>
+    cartao(x.titulo, x.link, x.explicacao, [x.empresa, x.categoria].filter(Boolean).join(' · '), botaoPost(x.link, x.titulo + '\n' + semLink(x.explicacao) + '\n' + x.link)))]).flat())
     .concat(el('p', { className: 'vazio' }, 'Resumo feito por IA: confira na matéria.'));
+}
+
+/* Top 10 das IAs. Guarda só o ranking do último post, para dizer o que mudou de uma semana para a outra. */
+let top10 = false;
+const nota = (n) => String(n).replace('.', ',');
+function mudouNoTop(antes, lista) {
+  return lista.map((x, i) => {
+    const era = antes.indexOf(x.nome);
+    return era < 0 ? x.nome + ' entrou no top 10, em ' + (i + 1) + 'º' : era === i ? '' : x.nome + (era > i ? ' subiu' : ' caiu') + ' do ' + (era + 1) + 'º para o ' + (i + 1) + 'º';
+  }).filter(Boolean);
+}
+function verTop() {
+  const l = doSite('ranking'), d = l.dados;
+  if (!d) return [el('h2', {}, 'Top 10 das IAs'), el('p', { className: 'apoio' }, l.erro ? 'O ranking não carregou agora.' : 'Carregando…')];
+  const lista = (d.geral || []).slice(0, 10);
+  if (!lista.length) return [];
+  const ult = guarda.ler('top'), mudou = ult && ult.dia !== d.atualizado ? mudouNoTop(ult.nomes, lista) : [], china = (d.china || [])[0];
+  const ideia = ['Top 10 das IAs da semana, em ' + diaMes(d.atualizado), 'Nota nas provas da Artificial Analysis (quanto maior, melhor):',
+    ...lista.map((x, i) => (i + 1) + '. ' + x.nome + ' (' + x.empresa + '): ' + nota(x.nota)),
+    china ? 'Melhor da China: ' + china.nome + ', ' + china.pos + 'º lugar, nota ' + nota(china.nota) : '',
+    mudou.length ? 'O que mudou desde o último post, de ' + diaMes(ult.dia) + ': ' + mudou.join('; ') + '.' : '',
+    'Mostre o top 5 em lista numerada, com as notas, e comente em linguagem simples para quem trabalha no fiscal e no contábil. Diga que a nota é das provas da Artificial Analysis e que a melhor escolha depende do uso.',
+    'Use só os nomes, posições e notas acima, mesmo que a página do link mostre outros. Não invente preço, recurso nem data.', d.link].filter(Boolean).join('\n');
+  const antes = async () => !ult || ult.semana !== semana() || await perguntar('Fazer outro post do ranking?', 'Você já fez o desta semana.', 'Fazer outro');
+  const depois = () => { guarda.por('top', { semana: semana(), dia: d.atualizado, nomes: lista.map((x) => x.nome) }); };
+  return [el('h2', {}, 'Top 10 das IAs'),
+    lista.slice(0, top10 ? 10 : 5).map((x, i) => el('p', { className: 'dolar' }, el('span', {}, (i + 1) + '. ' + x.nome, el('small', {}, ' ' + x.empresa)), el('span', { className: 'valor' }, nota(x.nota)))),
+    el('button', { type: 'button', className: 'bt texto', onclick: () => { top10 = !top10; desenharAlertas(); } }, top10 ? 'Mostrar só 5' : 'Ver os 10'),
+    mudou.length ? el('p', { className: 'simples' }, 'Desde o último post: ' + mudou.slice(0, 3).join('; ') + '.') : '',
+    el('div', { className: 'rodape' }, el('small', {}, (ult ? 'Último post: semana de ' + diaMes(ult.semana).slice(0, 5) : 'Atualizado em ' + diaMes(d.atualizado)) + '. Fonte: ', el('a', { href: linkOk(d.link), target: '_blank', rel: 'noopener noreferrer' }, 'Artificial Analysis')),
+      botaoPost('top:' + d.atualizado, ideia, antes, depois))].flat();
 }
 
 function verCinema() {
