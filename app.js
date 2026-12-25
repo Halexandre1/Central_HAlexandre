@@ -190,12 +190,18 @@ function desenharClipping() {
   corpo.replaceChildren(...partes.flat());
 }
 /** Botão que manda a notícia ou a norma para o Postador escrever o rascunho. */
-function botaoPost(id, texto, antes, depois) {
+function botaoPost(id, texto, antes, depois, pronto) {
   const b = el('button', { type: 'button', className: 'bt texto' }, viraram[id] ? 'Ver rascunho' : 'Virar post');
   b.onclick = async () => {
     if (viraram[id]) { abrirPosts('rascunhos'); return; }
     if (antes && !await antes()) return;
     const r = await fazer({ acao: 'ideia', texto }, 'Escrevendo o rascunho…');
+    if (r && pronto) {
+      // O Gemini pode esquecer a lista: o texto final é montado aqui, com os números exatos
+      const novo = Math.max(...r.posts.map((p) => p.id));
+      if (!await fazer({ acao: 'salvar', id: novo, texto: pronto }, 'Colocando o ranking…')) { avisar('O post ' + novo + ' ficou sem o ranking. Descarte e tente de novo.', true); return; }
+      viraram[id] = true; depois(); aberto = novo; abrir('post'); avisar('Rascunho pronto. Confira e aprove.'); return;
+    }
     if (r) { viraram[id] = true; b.textContent = 'Ver rascunho'; if (depois) depois(); avisar('Rascunho pronto em Posts.'); }
   };
   return b;
@@ -292,6 +298,7 @@ function verIA() {
 
 /* Top 10 das IAs. Guarda só o ranking do último post, para dizer o que mudou de uma semana para a outra. */
 let top10 = false;
+const semAcentoTag = (t) => String(t || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '');
 const nota = (n) => String(n).replace('.', ',');
 function mudouNoTop(antes, lista) {
   return lista.map((x, i) => {
@@ -309,8 +316,17 @@ function verTop() {
     ...lista.map((x, i) => (i + 1) + '. ' + x.nome + ' (' + x.empresa + '): ' + nota(x.nota)),
     china ? 'Melhor da China: ' + china.nome + ', ' + china.pos + 'º lugar, nota ' + nota(china.nota) : '',
     mudou.length ? 'O que mudou desde o último post, de ' + diaMes(ult.dia) + ': ' + mudou.join('; ') + '.' : '',
-    'Mostre o top 5 em lista numerada, com as notas, e comente em linguagem simples para quem trabalha no fiscal e no contábil. Diga que a nota é das provas da Artificial Analysis e que a melhor escolha depende do uso.',
+    'O post precisa ter a lista numerada com as notas, mesmo que o formato peça texto sem lista. Comente em linguagem simples para quem trabalha no fiscal e no contábil. Diga que a nota é das provas da Artificial Analysis e que a melhor escolha depende do uso.',
     'Use só os nomes, posições e notas acima, mesmo que a página do link mostre outros. Não invente preço, recurso nem data.', d.link].filter(Boolean).join('\n');
+  const abre = !mudou.length ? (ult && ult.dia !== d.atualizado ? 'O top 10 das IAs não mudou desde o meu último post, de ' + diaMes(ult.dia) + '.' : 'Estas são as 10 inteligências artificiais com a maior nota em ' + diaMes(d.atualizado) + '.')
+    : ult.nomes[0] !== lista[0].nome ? 'O ranking das IAs tem novo líder: ' + lista[0].nome + ', da ' + lista[0].empresa + ', no lugar de ' + ult.nomes[0] + '.'
+      : 'O top 10 das IAs mudou, mas o primeiro lugar continua com ' + lista[0].nome + ', da ' + lista[0].empresa + '.';
+  const tags = ['#InteligenciaArtificial', '#RankingDeIA'].concat(lista.map((x) => '#' + semAcentoTag(x.empresa)).filter((t, i, v) => t.length > 1 && v.indexOf(t) === i).slice(0, 3));
+  const pronto = [abre, lista.map((x, i) => (i + 1) + '. ' + x.nome + ' (' + x.empresa + '): ' + nota(x.nota)).join('\n'),
+    mudou.length ? 'O que mudou desde ' + diaMes(ult.dia).slice(0, 5) + ':\n' + mudou.slice(0, 4).map((m) => '- ' + m).join('\n') : '',
+    china && china.pos > 10 ? 'Da China, a mais bem colocada é ' + china.nome + ', em ' + china.pos + 'º, com nota ' + nota(china.nota) + '.' : '',
+    'A nota vem das provas da Artificial Analysis, que aplica os mesmos testes em todas. Ficar em primeiro ali não significa ser a melhor para tudo: a escolha depende da tarefa.',
+    'Fonte: Artificial Analysis\n' + d.link, tags.join(' ')].filter(Boolean).join('\n\n');
   const antes = async () => !ult || ult.semana !== semana() || await perguntar('Fazer outro post do ranking?', 'Você já fez o desta semana.', 'Fazer outro');
   const depois = () => { guarda.por('top', { semana: semana(), dia: d.atualizado, nomes: lista.map((x) => x.nome) }); };
   return [el('h2', {}, 'Top 10 das IAs'),
@@ -318,7 +334,7 @@ function verTop() {
     el('button', { type: 'button', className: 'bt texto', onclick: () => { top10 = !top10; desenharAlertas(); } }, top10 ? 'Mostrar só 5' : 'Ver os 10'),
     mudou.length ? el('p', { className: 'simples' }, 'Desde o último post: ' + mudou.slice(0, 3).join('; ') + '.') : '',
     el('div', { className: 'rodape' }, el('small', {}, (ult ? 'Último post: semana de ' + diaMes(ult.semana).slice(0, 5) : 'Atualizado em ' + diaMes(d.atualizado)) + '. Fonte: ', el('a', { href: linkOk(d.link), target: '_blank', rel: 'noopener noreferrer' }, 'Artificial Analysis')),
-      botaoPost('top:' + d.atualizado, ideia, antes, depois))].flat();
+      botaoPost('top:' + d.atualizado, ideia, antes, depois, pronto))].flat();
 }
 
 function verCinema() {
