@@ -106,7 +106,7 @@ function perguntar(titulo, texto, sim, campo) {
 /* ---------- Telas ---------- */
 function abrir(v) {
   vista = v;
-  ['clipping', 'posts', 'post', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
+  ['clipping', 'alertas', 'posts', 'post', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
   document.querySelectorAll('#cabeca [data-c]').forEach((c) => { c.hidden = c.dataset.c !== v; });
   document.querySelectorAll('#abas button').forEach((b) => {
     if (b.dataset.t === (v === 'post' ? 'posts' : v)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -118,6 +118,7 @@ document.querySelectorAll('#abas button').forEach((b) => { b.onclick = async () 
 function mostrarApp(sim) { $('t-app').hidden = !sim; $('abas').hidden = !sim; $('t-conectar').hidden = sim; }
 function desenhar() {
   if (vista === 'clipping') { desenharCrc(); desenharClipping(); }
+  if (vista === 'alertas') desenharAlertas();
   if (vista === 'posts') desenharPosts();
   if (vista === 'post') desenharPost();
   if (vista === 'robos') desenharRobos();
@@ -188,15 +189,120 @@ function desenharClipping() {
   }
   corpo.replaceChildren(...partes.flat());
 }
-function noticia(i) {
-  const b = el('button', { type: 'button', className: 'bt texto' }, viraram[i.id] ? 'Ver rascunho' : 'Virar post');
+/** Botão que manda a notícia ou a norma para o Postador escrever o rascunho. */
+function botaoPost(id, texto) {
+  const b = el('button', { type: 'button', className: 'bt texto' }, viraram[id] ? 'Ver rascunho' : 'Virar post');
   b.onclick = async () => {
-    if (viraram[i.id]) { abrirPosts('rascunhos'); return; }
-    const r = await fazer({ acao: 'ideia', texto: i.titulo.slice(0, 200) + '\n' + i.link }, 'Escrevendo o rascunho…');
-    if (r) { viraram[i.id] = true; b.textContent = 'Ver rascunho'; avisar('Rascunho pronto em Posts.'); }
+    if (viraram[id]) { abrirPosts('rascunhos'); return; }
+    const r = await fazer({ acao: 'ideia', texto }, 'Escrevendo o rascunho…');
+    if (r) { viraram[id] = true; b.textContent = 'Ver rascunho'; avisar('Rascunho pronto em Posts.'); }
   };
-  return el('article', { className: 'noticia' }, el('a', { href: linkOk(i.link), target: '_blank', rel: 'noopener noreferrer' }, i.titulo),
-    i.resumo ? el('p', {}, i.resumo) : '', el('div', {}, el('small', {}, i.fonte), b));
+  return b;
+}
+const cartao = (titulo, link, resumo, rodape, botao) => el('article', { className: 'noticia' },
+  el('a', { href: linkOk(link), target: '_blank', rel: 'noopener noreferrer' }, titulo), resumo ? el('p', {}, resumo) : '', el('div', {}, el('small', {}, rodape), botao));
+const noticia = (i) => cartao(i.titulo, i.link, i.resumo, i.fonte, botaoPost(i.id, i.titulo.slice(0, 200) + '\n' + i.link));
+
+/* ---------- Alertas ----------
+   Lê os mesmos arquivos públicos que o robô do Telegram usa, nos sites do próprio autor.
+   Não usa senha, e nada do que está no app é enviado para lá. */
+const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', estreias: '/Estreias_Cinema/estreias.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
+const ASSUNTOS = {
+  'Reforma tributária': /\bcbs\b|\bibs\b|reforma tributaria|impostos? seletivo|bens e servicos/,
+  'ISS': /\biss(qn)?\b|impostos? sobre servicos/,
+  'ICMS': /\bicms\b|\bdifal\b|substituicao tributaria/,
+  'Nota fiscal': /notas? fisca|\bnfs?-?e\b|documentos? fisca|\bct-?e\b/,
+  'INSS e retenções': /\binss\b|previdenciari|retencao|retencoes|folha de (salarios|pagamento)|esocial|efd-reinf/,
+  'PIS e Cofins': /\bpis\b|cofins/,
+  'IR e CSLL': /\birrf?\b|\birp[jf]\b|impostos? (sobre a|de) renda|\bcsll\b|lucro (real|presumido)/,
+  'Simples e MEI': /simples nacional|\bmei\b|microempre|pequeno porte/,
+  'Benefícios e débitos': /isencao|isent[ao]|beneficios? fisca|incentivos? fisca|parcelamento|regularizacao|creditos? outorgad|transacao/,
+  'IPTU e ITBI': /\biptu\b|\bitbi\b|\bisti\b|territorial urban/
+};
+$('l-assunto').append(...Object.keys(ASSUNTOS).map((a) => el('option', {}, a)));
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const diaMes = (iso) => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+const semLink = (t) => String(t || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+let tipo = 'normas', mostrar = 15;
+const lidos = {};      // arquivo já lido: { quando, dados } ou { erro }
+ligarSeg('l-tipo', (v) => { tipo = v; desenharAlertas(); window.scrollTo(0, 0); });
+['l-busca', 'l-orgao', 'l-assunto'].forEach((id) => { $(id).oninput = () => { mostrar = 15; desenharAlertas(); }; });
+
+async function lerSite(nome) {
+  lidos[nome] = { lendo: true, dados: lidos[nome] && lidos[nome].dados };
+  try {
+    const r = await fetch(SITES[nome], { credentials: 'omit', signal: AbortSignal.timeout(25000) });
+    if (!r.ok) throw new Error();
+    lidos[nome] = { quando: Date.now(), dados: await r.json() };
+    if (nome === 'normas') lidos.normas.dados.atos.forEach((a) => { a.busca = semAcento([a.titulo, a.resumo, a.trecho, a.tipo, a.orgao].join(' ')); });
+  } catch (e) { lidos[nome] = { quando: Date.now(), erro: true }; }
+  if (vista === 'alertas') desenharAlertas();
+}
+/** Devolve o arquivo pronto; se ainda não leu (ou passou de 10 minutos), manda ler. */
+function doSite(nome) {
+  const l = lidos[nome];
+  if (!l || (!l.lendo && !l.erro && Date.now() - l.quando > 600000)) lerSite(nome);
+  return lidos[nome];
+}
+const espera = (l, nomes) => l.erro
+  ? [el('p', { className: 'erro vazio', role: 'alert' }, 'Não consegui ler agora. Confira a internet.'), el('button', { type: 'button', className: 'bt neutro largo', onclick: () => { nomes.forEach((n) => { delete lidos[n]; }); desenharAlertas(); } }, 'Tentar de novo')]
+  : [el('p', { className: 'vazio', role: 'status' }, 'Carregando…')];
+
+function desenharAlertas() {
+  $('l-filtros').hidden = tipo !== 'normas';
+  let partes;
+  try { partes = { normas: verNormas, ia: verIA, cinema: verCinema }[tipo](); }
+  catch (e) { partes = [el('p', { className: 'erro vazio', role: 'alert' }, 'Recebi os dados num formato diferente do esperado.')]; }
+  $('l-corpo').replaceChildren(...partes.flat().filter(Boolean));
+}
+
+function dolarDoDia() {
+  const b = doSite('bilheteria'), d = b.dados && b.dados.dolar;
+  return d && d.valor ? el('p', { className: 'dolar' }, el('span', {}, 'Dólar R$ ' + Number(d.valor).toFixed(4).replace('.', ',')), el('small', {}, 'Banco Central, ' + diaMes(d.data))) : '';
+}
+function verNormas() {
+  const cota = dolarDoDia();
+  const l = doSite('normas');
+  if (!l.dados) return espera(l, ['normas']);
+  const termos = semAcento($('l-busca').value).split(/\s+/).filter(Boolean), assunto = ASSUNTOS[$('l-assunto').value], orgao = $('l-orgao').value;
+  const lista = l.dados.atos.filter((a) => (!orgao || a.fonte === orgao) && (!assunto || assunto.test(a.busca)) && termos.every((t) => a.busca.includes(t)))
+    .sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0);
+  const fora = Object.entries(l.dados.status || {}).filter(([, v]) => !/^ok/.test(v)).map(([k]) => k);
+  return [cota, lista.length ? '' : el('p', { className: 'vazio' }, 'Nenhuma norma com esse filtro.'), lista.slice(0, mostrar).map(norma),
+    lista.length > mostrar ? el('button', { type: 'button', className: 'bt neutro largo', onclick: () => { mostrar += 15; desenharAlertas(); } }, 'Ver mais') : '',
+    el('p', { className: 'vazio' }, 'Atualizado em ' + l.dados.atualizado_em + '.' + (fora.length ? ' Sem resposta: ' + fora.join(', ') + '.' : ''))];
+}
+function norma(a) {
+  const ementa = semLink(a.resumo), trecho = semLink(a.trecho);
+  const ideia = [a.titulo, (a.orgao || a.fonte) + ', publicada em ' + diaMes(a.data), 'Ementa oficial: ' + ementa.slice(0, 1400), trecho && 'O que diz: ' + trecho.slice(0, 700),
+    'Use só o que está na ementa e no trecho acima. Não invente prazo, valor, alíquota nem quem é afetado.', a.link].filter(Boolean).join('\n');
+  return cartao(a.titulo, a.link, ementa.length > 320 ? ementa.slice(0, 320).replace(/\s+\S*$/, '') + '…' : ementa, a.fonte + ' · ' + diaMes(a.data), botaoPost(a.id, ideia));
+}
+
+function verIA() {
+  const l = doSite('ia');
+  if (!l.dados) return espera(l, ['ia']);
+  const dias = l.dados.slice(0, 3);
+  if (!dias.length) return [el('p', { className: 'vazio' }, 'Ainda não há novidades.')];
+  return dias.map((d) => [el('h2', {}, diaMes(d.dia)), (d.destaques || []).slice().sort((a, b) => (b.importancia || 0) - (a.importancia || 0)).map((x) =>
+    cartao(x.titulo, x.link, x.explicacao, [x.empresa, x.categoria].filter(Boolean).join(' · '), botaoPost(x.link, x.titulo + '\n' + semLink(x.explicacao) + '\n' + x.link)))]).flat()
+    .concat(el('p', { className: 'vazio' }, 'Resumo feito por IA: confira na matéria.'));
+}
+
+function verCinema() {
+  const e = doSite('estreias'), b = doSite('bilheteria');
+  if (!e.dados || !b.dados) return espera(e.erro ? e : b.erro ? b : {}, ['estreias', 'bilheteria']);
+  const iso = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const seg = new Date(); seg.setHours(12, 0, 0, 0); seg.setDate(seg.getDate() - (seg.getDay() + 6) % 7);
+  const dia = (n) => { const d = new Date(seg); d.setDate(d.getDate() + n); return iso(d); };
+  const filme = (f) => el('article', { className: 'noticia' }, el('a', { href: /^tt\d+$/.test(f.imdb) ? 'https://www.imdb.com/title/' + f.imdb + '/' : 'https://www.imdb.com/find/?q=' + encodeURIComponent(f.titulo), target: '_blank', rel: 'noopener noreferrer' }, f.titulo),
+    el('p', { className: 'simples' }, [diaMes(f.estreia).slice(0, 5), f.generos].filter(Boolean).join(' · ')));
+  const semanaDe = (t, i, f) => { const v = e.dados.filmes.filter((x) => x.estreia >= dia(i) && x.estreia <= dia(f)).sort((x, y) => x.estreia < y.estreia ? -1 : x.estreia > y.estreia ? 1 : y.popularidade - x.popularidade).slice(0, 12);
+    return [el('h2', {}, t), v.length ? v.map(filme) : el('p', { className: 'apoio' }, 'Nenhuma estreia prevista.')]; };
+  const dinheiro = (v) => 'US$ ' + (v >= 1e9 ? (v / 1e9).toFixed(2).replace('.', ',') + ' bi' : Math.round(v / 1e6) + ' mi');
+  const ano = String(new Date().getFullYear()), topo = (b.dados.anos[ano] || []).slice(0, 5);
+  return [...semanaDe('Estreias desta semana', 0, 6), ...semanaDe('Na próxima semana', 7, 13),
+    topo.length ? [el('h2', {}, 'Maiores bilheterias de ' + ano), topo.map((f, i) => el('p', { className: 'dolar' }, el('span', {}, (i + 1) + '. ' + f.t), el('span', { className: 'valor' }, dinheiro(f.r))))] : ''].flat();
 }
 
 /* ---------- Posts ---------- */

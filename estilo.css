@@ -60,6 +60,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .noticia div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;min-height:44px}
 .noticia small{color:var(--apoio);font-size:14px}
 
+.filtros{display:grid;gap:12px}
+.dolar{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 0}
+.dolar small{color:var(--apoio);font-size:14px}
+.simples{color:var(--apoio);font-size:15px;margin:0}
+.valor{white-space:nowrap}
+
 .linha{display:block;width:100%;padding:14px 0;border-bottom:1px solid var(--linha)}
 .linha small{display:block;color:var(--apoio);font-size:14px;margin-bottom:2px}
 .linha span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

@@ -1,7 +1,7 @@
 /* Central HAlexandre: guarda só a tela do app no aparelho.
    Com internet, usa sempre a versão mais nova; sem internet, a guardada.
    Os pedidos ao Google (script.google.com) não passam por aqui. */
-const CACHE = 'central-v2';
+const CACHE = 'central-v3';
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'logo-marca.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const r = await fetch(req, { cache: 'no-cache', signal: AbortSignal.timeout(4000) });
+      const r = await fetch(req, { cache: 'no-cache', signal: AbortSignal.timeout(req.url.endsWith('.json') ? 20000 : 4000) });
       if (r.ok) cache.put(req, r.clone());
       return r;
     } catch (err) {

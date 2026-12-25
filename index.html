@@ -37,6 +37,14 @@
   <p class="faixa" id="a-exemplo" hidden>Dados de exemplo. <button type="button" id="a-sair-exemplo">Conectar o meu</button></p>
   <header id="cabeca">
     <div data-c="clipping" hidden><div class="topo"><h1>Clipping Fiscal</h1></div></div>
+    <div data-c="alertas" hidden>
+      <div class="topo"><h1>Alertas</h1></div>
+      <div class="seg" id="l-tipo" role="group" aria-label="Quais alertas">
+        <button type="button" data-v="normas" aria-pressed="true">Normas</button>
+        <button type="button" data-v="ia" aria-pressed="false">Radar de IA</button>
+        <button type="button" data-v="cinema" aria-pressed="false">Cinema</button>
+      </div>
+    </div>
     <div data-c="posts" hidden>
       <div class="topo"><h1>Posts</h1><button type="button" class="bt texto" id="p-nova">Nova ideia</button></div>
       <div class="seg" id="p-filtro" role="group" aria-label="Quais posts">
@@ -61,6 +69,17 @@
       <button type="button" data-v="168" aria-pressed="false">7 dias</button>
     </div>
     <div id="n-corpo"></div>
+  </section>
+
+  <section id="v-alertas" hidden>
+    <div class="filtros" id="l-filtros">
+      <input id="l-busca" type="search" autocomplete="off" placeholder="Buscar nas normas" aria-label="Buscar nas normas">
+      <div class="dupla">
+        <select id="l-orgao" aria-label="Órgão"><option value="">Órgão: todos</option><option>Receita Federal</option><option>SEFAZ-GO</option><option>Goiânia</option></select>
+        <select id="l-assunto" aria-label="Assunto"><option value="">Assunto: todos</option></select>
+      </div>
+    </div>
+    <div id="l-corpo"></div>
   </section>
 
   <section id="v-posts" hidden><div id="p-corpo"></div></section>
@@ -88,6 +107,7 @@
 
 <nav id="abas" hidden>
   <button type="button" data-t="clipping">Clipping</button>
+  <button type="button" data-t="alertas">Alertas</button>
   <button type="button" data-t="posts">Posts</button>
   <button type="button" data-t="robos">Robôs</button>
 </nav>
