@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '12', ATUALIZADA = '26/12/2026 às 16:39';
+const VERSAO = '13', ATUALIZADA = '26/12/2026 às 16:43';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -655,28 +655,28 @@ async function trocarBandeira() {
 
 function colunas(c) {
   // O relógio em cada talão: parte da leitura do último e desconta o consumo dos anteriores.
-  const h = c.historico.slice(-5), l = h.map((x) => ({ v: x.valor, nome: nomeMes(x.data) })), fim = h.length - 1;
+  const h = c.historico.filter((x) => x.consumo > 0).slice(-5), l = h.map((x) => ({ v: x.valor, uso: x.consumo, nome: nomeMes(x.data) })), fim = h.length - 1;
   if (fim >= 0 && c.inicio && h[fim].data === c.desde) {
     let r = c.inicio;
-    for (let i = fim; i >= 0; i--) { l[i].leitura = r; if (!h[i].consumo) break; r = Math.round((r - h[i].consumo) * 10) / 10; }
+    for (let i = fim; i >= 0; i--) { l[i].leitura = r; r = Math.round((r - h[i].consumo) * 10) / 10; }
   }
-  if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true, leitura: c.inicio ? Math.round(c.inicio + c.fecha) : null });
+  if (c.valor != null) l.push({ v: c.valor, uso: c.fecha, nome: nomeMes(c.fim), agora: true, leitura: c.inicio ? Math.round(c.inicio + c.fecha) : null });
   if (l.length < 2) return [];
-  const maior = Math.max(...l.map((x) => x.v));
-  const alt = l.map((x) => Math.max(3, Math.round(x.v / maior * 76))), n = l.length;
+  const maior = Math.max(1, ...l.map((x) => x.uso));   // a altura e a linha seguem o consumo, não o preço
+  const alt = l.map((x) => Math.max(3, Math.round(x.uso / maior * 76))), n = l.length;
   // Linha por cima das barras: sobe ou desce de uma conta para a outra.
   const svg = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
   const risco = svg('svg', { viewBox: '0 0 ' + n * 100 + ' 76', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   risco.append(svg('polyline', { points: alt.map((a, k) => (k * 100 + 50) + ',' + (76 - a + 12)).join(' '), 'vector-effect': 'non-scaling-stroke' }));
   const mudou = (k) => {
     if (!k) return el('em', {}, '\u00a0');
-    const d = Math.round(l[k].v - l[k - 1].v);
-    return !d ? el('em', {}, 'igual') : el('em', { className: d > 0 ? 'subiu' : 'baixou', aria: { label: (d > 0 ? 'subiu ' : 'baixou ') + Math.abs(d) + ' reais' } }, (d > 0 ? '▲ ' : '▼ ') + Math.abs(d));
+    const d = Math.round((l[k].uso - l[k - 1].uso) * 10) / 10;
+    return !d ? el('em', {}, 'igual') : el('em', { className: d > 0 ? 'subiu' : 'baixou', aria: { label: (d > 0 ? 'subiu ' : 'baixou ') + num(Math.abs(d)) + ' ' + c.un } }, (d > 0 ? '▲ ' : '▼ ') + num(Math.abs(d)));
   };
-  return [el('p', { className: 'apoio legenda' }, 'Leitura do relógio e valor da conta'), el('div', { className: 'grafico' }, el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x, k) => {
-    const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = alt[k] + 'px';
+  return [el('p', { className: 'apoio legenda' }, 'Leitura do relógio e valor da conta'), el('div', { className: 'grafico' }, el('ul', { className: 'colunas', aria: { label: 'Consumo das últimas contas e a previsão, em ' + c.un } }, l.map((x, k) => {
+    const barra = el('i', {}, num(x.uso)); barra.style.height = alt[k] + 'px';
     return el('li', { className: x.agora ? 'agora' : '' }, x.leitura ? el('b', {}, num(x.leitura)) : '', el('span', {}, 'R$ ' + x.v.toFixed(0)), barra, el('small', {}, x.agora ? 'prevista' : x.nome), mudou(k));
-  })), risco), el('p', { className: 'apoio legenda fim' }, '▲ subiu e ▼ baixou, em R$, comparado com a conta anterior.')];
+  })), risco), el('p', { className: 'apoio legenda fim' }, 'Na barra, o consumo em ' + c.un + '. ▲ gastou mais e ▼ gastou menos que na conta anterior.')];
 }
 function medidor(id, c) {
   const partes = [el('h2', {}, c.nome)], fato = (a, b) => el('div', {}, el('dt', {}, a), el('dd', {}, b));
@@ -880,10 +880,10 @@ const fazConta = { posts: [
   { id: 1, texto: 'Post de exemplo já publicado.', status: 'Publicado', quando: 0, link: '', obs: 'Publicado (exemplo)', imagem: false }] };
 function casaExemplo() {
   const h = (dias) => { const d = new Date(Date.now() + dias * 864e5); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
-  const hist = (l, un) => l.map((v, i) => ({ data: h(-20 - 30 * (l.length - 1 - i)), consumo: un, dias: 30, valor: v }));
+  const hist = (l, un) => l.map((v, i) => ({ data: h(-20 - 30 * (l.length - 1 - i)), consumo: Math.round(v * un), dias: 30, valor: v }));
   return { ok: true, casa: 1, desfazer: false, bandeira: { mes: h(0).slice(0, 7), cor: 'verde', certa: true, proximo: h(31).slice(0, 7) }, contas: {
-    luz: { nome: 'Luz', un: 'kWh', falta: '', valor: 210.4, ate: 132.1, fecha: 190, consumo: 120, dias: 20, normal: 5.8, desde: h(-20), inicio: 1000, fim: h(10), ultima: { data: h(0), leitura: 1120 }, anterior: 190, historico: hist([180, 205, 190], 170) },
-    agua: { nome: 'Água', un: 'm³', falta: '', valor: 90, ate: 70, fecha: 8, consumo: 5, dias: 20, normal: 0.27, desde: h(-20), inicio: 200, fim: h(10), ultima: { data: h(0), leitura: 205 }, anterior: 91, historico: hist([85, 98, 91], 8) } } };
+    luz: { nome: 'Luz', un: 'kWh', falta: '', valor: 210.4, ate: 132.1, fecha: 190, consumo: 120, dias: 20, normal: 5.8, desde: h(-20), inicio: 1000, fim: h(10), ultima: { data: h(0), leitura: 1120 }, anterior: 190, historico: hist([180, 205, 190], 0.9) },
+    agua: { nome: 'Água', un: 'm³', falta: '', valor: 90, ate: 70, fecha: 8, consumo: 5, dias: 20, normal: 0.27, desde: h(-20), inicio: 200, fim: h(10), ultima: { data: h(0), leitura: 205 }, anterior: 91, historico: hist([85, 98, 91], 0.09) } } };
 }
 async function apiExemplo(p) {
   await new Promise((r) => setTimeout(r, 250));
