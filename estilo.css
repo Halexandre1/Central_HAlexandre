@@ -7,7 +7,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation;text-align:inherit}
 :focus-visible{outline:2px solid var(--ouro);outline-offset:2px}
 h2:focus-visible,#trava:focus-visible{outline:none}
-.tela{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 100px)}
+.tela{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 120px)}
 h1{font-size:28px;line-height:1.2;margin:0;letter-spacing:-.01em}
 h2{font-size:17px;margin:32px 0 4px;color:var(--ouro)}
 a{color:var(--ouro)}
@@ -111,15 +111,15 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .colunas b,.colunas span{display:block;line-height:1.35}
 .colunas b{color:var(--texto);font-size:14px}
 .colunas .agora b{color:var(--ouro)}
-#versao{font-size:13px;text-align:center;padding:20px 0 8px}
 .colunas i{display:block;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
 .colunas .agora{color:var(--ouro)}
 .colunas .agora i{background:var(--ouro)}
 
-#abas{position:fixed;inset:auto 0 0;display:flex;background:var(--fundo);z-index:2;border-top:1px solid var(--linha);padding:0 8px env(safe-area-inset-bottom)}
+#abas{position:fixed;inset:auto 0 0;display:flex;background:var(--fundo);z-index:2;border-top:1px solid var(--linha);padding:0 8px max(24px,calc(env(safe-area-inset-bottom) + 12px))}
+#versao{position:absolute;left:0;right:0;bottom:max(6px,calc(env(safe-area-inset-bottom) - 8px));font-size:12px;line-height:16px;text-align:center}
 #abas button{flex:1 1 auto;min-height:58px;color:var(--apoio);font-size:15px;text-align:center}
 #abas [aria-current]{color:var(--ouro);font-weight:600}
-#aviso{position:fixed;z-index:3;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-width:560px;margin:0 auto;background:#35332d;border-radius:12px;padding:13px 16px;overflow-wrap:anywhere}
+#aviso{position:fixed;z-index:3;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 94px);max-width:560px;margin:0 auto;background:#35332d;border-radius:12px;padding:13px 16px;overflow-wrap:anywhere}
 #caixa,#ficha{width:min(520px,calc(100% - 32px));border:1px solid var(--linha);border-radius:16px;background:#0f0f0e;color:var(--texto);padding:20px}
 #caixa::backdrop,#ficha::backdrop{background:rgba(0,0,0,.7)}
 #caixa h2,#ficha h2{margin:0;font-size:20px;color:var(--texto)}
