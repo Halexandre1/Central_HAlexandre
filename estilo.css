@@ -106,12 +106,20 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .fatos dd{margin:0;text-align:right}
 .aviso{color:#ffd68a;margin-top:10px!important}
 .medidor .legenda{margin-top:18px;font-size:14px}
-.colunas{display:flex;gap:8px;align-items:flex-end;margin:8px 0 16px;padding:0;list-style:none}
-.colunas li{flex:1;min-width:0;text-align:center;font-size:13px;color:var(--apoio)}
+.grafico{position:relative;margin:8px -4px 0}
+.grafico svg{position:absolute;left:0;bottom:44px;width:100%;height:76px;overflow:visible;pointer-events:none}
+.grafico polyline{fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.medidor .legenda.fim{margin:8px 0 16px;font-size:13px}
+.colunas{display:flex;align-items:flex-end;margin:0;padding:0;list-style:none}
+.colunas li{flex:1 1 0;padding:0 4px;min-width:0;text-align:center;font-size:13px;color:var(--apoio)}
 .colunas b,.colunas span{display:block;line-height:1.35}
 .colunas b{color:var(--texto);font-size:14px}
 .colunas .agora b{color:var(--ouro)}
-.colunas i{display:block;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
+.colunas i::after{content:'';position:absolute;left:50%;top:12px;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #1a1a1a}
+.colunas small,.colunas em{display:block;height:19px;line-height:19px;font-size:13px;font-style:normal;white-space:nowrap}
+.colunas .subiu{color:#ff9d8a}
+.colunas .baixou{color:#8fd6a0}
+.colunas i{display:block;position:relative;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
 .colunas .agora{color:var(--ouro)}
 .colunas .agora i{background:var(--ouro)}
 

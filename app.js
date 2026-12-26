@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '11', ATUALIZADA = '26/12/2026 às 14:53';
+const VERSAO = '12', ATUALIZADA = '26/12/2026 às 16:39';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -663,10 +663,20 @@ function colunas(c) {
   if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true, leitura: c.inicio ? Math.round(c.inicio + c.fecha) : null });
   if (l.length < 2) return [];
   const maior = Math.max(...l.map((x) => x.v));
-  return [el('p', { className: 'apoio legenda' }, 'Leitura do relógio e valor da conta'), el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x) => {
-    const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = Math.max(3, Math.round(x.v / maior * 76)) + 'px';
-    return el('li', { className: x.agora ? 'agora' : '' }, x.leitura ? el('b', {}, num(x.leitura)) : '', el('span', {}, 'R$ ' + x.v.toFixed(0)), barra, x.agora ? 'prevista' : x.nome);
-  }))];
+  const alt = l.map((x) => Math.max(3, Math.round(x.v / maior * 76))), n = l.length;
+  // Linha por cima das barras: sobe ou desce de uma conta para a outra.
+  const svg = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
+  const risco = svg('svg', { viewBox: '0 0 ' + n * 100 + ' 76', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  risco.append(svg('polyline', { points: alt.map((a, k) => (k * 100 + 50) + ',' + (76 - a + 12)).join(' '), 'vector-effect': 'non-scaling-stroke' }));
+  const mudou = (k) => {
+    if (!k) return el('em', {}, '\u00a0');
+    const d = Math.round(l[k].v - l[k - 1].v);
+    return !d ? el('em', {}, 'igual') : el('em', { className: d > 0 ? 'subiu' : 'baixou', aria: { label: (d > 0 ? 'subiu ' : 'baixou ') + Math.abs(d) + ' reais' } }, (d > 0 ? '▲ ' : '▼ ') + Math.abs(d));
+  };
+  return [el('p', { className: 'apoio legenda' }, 'Leitura do relógio e valor da conta'), el('div', { className: 'grafico' }, el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x, k) => {
+    const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = alt[k] + 'px';
+    return el('li', { className: x.agora ? 'agora' : '' }, x.leitura ? el('b', {}, num(x.leitura)) : '', el('span', {}, 'R$ ' + x.v.toFixed(0)), barra, el('small', {}, x.agora ? 'prevista' : x.nome), mudou(k));
+  })), risco), el('p', { className: 'apoio legenda fim' }, '▲ subiu e ▼ baixou, em R$, comparado com a conta anterior.')];
 }
 function medidor(id, c) {
   const partes = [el('h2', {}, c.nome)], fato = (a, b) => el('div', {}, el('dt', {}, a), el('dd', {}, b));
