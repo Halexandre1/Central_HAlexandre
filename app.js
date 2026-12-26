@@ -654,12 +654,12 @@ async function trocarBandeira() {
 function colunas(c) {
   const l = c.historico.slice(-5).map((h) => ({ v: h.valor, nome: nomeMes(h.data) }));
   if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true });
-  if (l.length < 2) return '';
+  if (l.length < 2) return [];
   const maior = Math.max(...l.map((x) => x.v));
-  return el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão' } }, l.map((x) => {
+  return [el('p', { className: 'apoio legenda' }, 'Valor das contas, em R$'), el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x) => {
     const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = Math.max(3, Math.round(x.v / maior * 76)) + 'px';
     return el('li', { className: x.agora ? 'agora' : '' }, num(x.v.toFixed(0)), barra, x.agora ? 'prevista' : x.nome);
-  }));
+  }))];
 }
 function medidor(id, c) {
   const partes = [el('h2', {}, c.nome)], fato = (a, b) => el('div', {}, el('dt', {}, a), el('dd', {}, b));
@@ -668,16 +668,17 @@ function medidor(id, c) {
     const dif = c.valor != null && c.anterior ? c.valor - c.anterior : 0;
     partes.push(el('p', { className: 'preve' }, c.valor == null ? num(c.fecha) + ' ' + c.un : reais(c.valor)),
       el('p', { className: 'apoio' }, 'Previsão para a leitura de ' + diaCurto(c.fim) + '. ' + (!c.anterior || c.valor == null ? '' : Math.abs(dif) < 3 ? 'Parecido com a última conta.' : reais(Math.abs(dif)) + (dif > 0 ? ' a mais' : ' a menos') + ' que a última.')));
-    if (c.dias) partes.push(el('dl', { className: 'fatos' },
+    const ultima = c.ultima ? fato('Última leitura', num(c.ultima.leitura) + ', em ' + diaCurto(c.ultima.data)) : '';
+    if (c.dias) partes.push(el('dl', { className: 'fatos' }, ultima,
       c.ate != null ? fato('Se fechasse em ' + diaCurto(c.ultima.data), reais(c.ate)) : '',
       fato('Gasto desde ' + diaCurto(c.desde), num(c.consumo) + ' ' + c.un + ' em ' + c.dias + (c.dias === 1 ? ' dia' : ' dias')),
       fato('Por dia', num((c.consumo / c.dias).toFixed(id === 'agua' ? 2 : 1)) + ' ' + c.un + (c.normal ? ' (sua média: ' + num(c.normal.toFixed(id === 'agua' ? 2 : 1)) + ')' : '')),
       fato('Deve fechar em', num(c.fecha) + ' ' + c.un)));
-    else partes.push(el('p', { className: 'aviso' }, 'Ainda sem leitura neste mês: usei a sua média.'));
+    else partes.push(el('dl', { className: 'fatos' }, ultima), el('p', { className: 'aviso' }, 'Ainda sem leitura depois do último talão: usei a sua média.'));
     if (c.passou) partes.push(el('p', { className: 'aviso' }, 'Já passou da data. Quando o talão chegar, toque em Chegou a conta.'));
     else if (c.dias && Date.now() - new Date(c.ultima.data + 'T12:00') > 5 * 864e5) partes.push(el('p', { className: 'aviso' }, 'A última leitura é de ' + diaCurto(c.ultima.data) + '. Anote outra para acertar mais.'));
   }
-  partes.push(colunas(c), el('div', { className: 'dupla' },
+  partes.push(...colunas(c), el('div', { className: 'dupla' },
     el('button', { type: 'button', className: 'bt principal', onclick: () => anotarLeitura(id) }, 'Anotar leitura'),
     el('button', { type: 'button', className: 'bt neutro', onclick: () => anotarConta(id) }, 'Chegou a conta')));
   return el('article', { className: 'medidor' }, partes);
