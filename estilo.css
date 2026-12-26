@@ -108,6 +108,10 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .medidor .legenda{margin-top:18px;font-size:14px}
 .colunas{display:flex;gap:8px;align-items:flex-end;margin:8px 0 16px;padding:0;list-style:none}
 .colunas li{flex:1;min-width:0;text-align:center;font-size:13px;color:var(--apoio)}
+.colunas b,.colunas span{display:block;line-height:1.35}
+.colunas b{color:var(--texto);font-size:14px}
+.colunas .agora b{color:var(--ouro)}
+#versao{font-size:13px;text-align:center;padding:20px 0 8px}
 .colunas i{display:block;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
 .colunas .agora{color:var(--ouro)}
 .colunas .agora i{background:var(--ouro)}

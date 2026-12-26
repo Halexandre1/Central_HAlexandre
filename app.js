@@ -5,6 +5,8 @@
 const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
+/* Mude junto com o CACHE do sw.js a cada publicação. */
+const VERSAO = '10', ATUALIZADA = '26/12/2026 às 14:50';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -652,13 +654,18 @@ async function trocarBandeira() {
 }
 
 function colunas(c) {
-  const l = c.historico.slice(-5).map((h) => ({ v: h.valor, nome: nomeMes(h.data) }));
-  if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true });
+  // O relógio em cada talão: parte da leitura do último e desconta o consumo dos anteriores.
+  const h = c.historico.slice(-5), l = h.map((x) => ({ v: x.valor, nome: nomeMes(x.data) })), fim = h.length - 1;
+  if (fim >= 0 && c.inicio && h[fim].data === c.desde) {
+    let r = c.inicio;
+    for (let i = fim; i >= 0; i--) { l[i].leitura = r; if (!h[i].consumo) break; r = Math.round((r - h[i].consumo) * 10) / 10; }
+  }
+  if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true, leitura: c.inicio ? Math.round(c.inicio + c.fecha) : null });
   if (l.length < 2) return [];
   const maior = Math.max(...l.map((x) => x.v));
-  return [el('p', { className: 'apoio legenda' }, 'Valor das contas, em R$'), el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x) => {
+  return [el('p', { className: 'apoio legenda' }, 'Leitura do relógio e valor da conta'), el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão, em reais' } }, l.map((x) => {
     const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = Math.max(3, Math.round(x.v / maior * 76)) + 'px';
-    return el('li', { className: x.agora ? 'agora' : '' }, num(x.v.toFixed(0)), barra, x.agora ? 'prevista' : x.nome);
+    return el('li', { className: x.agora ? 'agora' : '' }, x.leitura ? el('b', {}, num(x.leitura)) : '', el('span', {}, 'R$ ' + x.v.toFixed(0)), barra, x.agora ? 'prevista' : x.nome);
   }))];
 }
 function medidor(id, c) {
@@ -847,6 +854,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- Início ---------- */
+$('versao').textContent = 'Versão ' + VERSAO + ', atualizada em ' + ATUALIZADA;
 let entrou = false;
 function entrar() {
   mostrarApp(true);
@@ -862,10 +870,10 @@ const fazConta = { posts: [
   { id: 1, texto: 'Post de exemplo já publicado.', status: 'Publicado', quando: 0, link: '', obs: 'Publicado (exemplo)', imagem: false }] };
 function casaExemplo() {
   const h = (dias) => { const d = new Date(Date.now() + dias * 864e5); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
-  const hist = (l) => l.map((v, i) => ({ data: h(-20 - 30 * (l.length - 1 - i)), consumo: 0, dias: 30, valor: v }));
+  const hist = (l, un) => l.map((v, i) => ({ data: h(-20 - 30 * (l.length - 1 - i)), consumo: un, dias: 30, valor: v }));
   return { ok: true, casa: 1, desfazer: false, bandeira: { mes: h(0).slice(0, 7), cor: 'verde', certa: true, proximo: h(31).slice(0, 7) }, contas: {
-    luz: { nome: 'Luz', un: 'kWh', falta: '', valor: 210.4, ate: 132.1, fecha: 190, consumo: 120, dias: 20, normal: 5.8, desde: h(-20), fim: h(10), ultima: { data: h(0), leitura: 1120 }, anterior: 190, historico: hist([180, 205, 190]) },
-    agua: { nome: 'Água', un: 'm³', falta: '', valor: 90, ate: 70, fecha: 8, consumo: 5, dias: 20, normal: 0.27, desde: h(-20), fim: h(10), ultima: { data: h(0), leitura: 205 }, anterior: 91, historico: hist([85, 98, 91]) } } };
+    luz: { nome: 'Luz', un: 'kWh', falta: '', valor: 210.4, ate: 132.1, fecha: 190, consumo: 120, dias: 20, normal: 5.8, desde: h(-20), inicio: 1000, fim: h(10), ultima: { data: h(0), leitura: 1120 }, anterior: 190, historico: hist([180, 205, 190], 170) },
+    agua: { nome: 'Água', un: 'm³', falta: '', valor: 90, ate: 70, fecha: 8, consumo: 5, dias: 20, normal: 0.27, desde: h(-20), inicio: 200, fim: h(10), ultima: { data: h(0), leitura: 205 }, anterior: 91, historico: hist([85, 98, 91], 8) } } };
 }
 async function apiExemplo(p) {
   await new Promise((r) => setTimeout(r, 250));
