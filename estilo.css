@@ -95,13 +95,28 @@ a.bt{display:grid;place-items:center;text-decoration:none}
 .ajustes .bt{font-weight:400;padding:0}
 footer{margin-top:28px;color:var(--apoio);font-size:14px}
 
+.medidor{padding:18px 0 20px;border-bottom:1px solid var(--linha)}
+.medidor h2{margin:0;color:var(--texto)}
+.medidor .preve{font-size:36px;line-height:1.15;font-weight:700;margin:2px 0 4px;letter-spacing:-.01em}
+.medidor p{margin:0}
+.fatos{margin:14px 0 0}
+.fatos div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}
+.fatos dt{color:var(--apoio)}
+.fatos dd{margin:0;text-align:right}
+.aviso{color:#ffd68a;margin-top:10px!important}
+.colunas{display:flex;gap:8px;align-items:flex-end;margin:18px 0 16px;padding:0;list-style:none}
+.colunas li{flex:1;min-width:0;text-align:center;font-size:13px;color:var(--apoio)}
+.colunas i{display:block;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
+.colunas .agora{color:var(--ouro)}
+.colunas .agora i{background:var(--ouro)}
+
 #abas{position:fixed;inset:auto 0 0;display:flex;background:var(--fundo);z-index:2;border-top:1px solid var(--linha);padding:0 8px env(safe-area-inset-bottom)}
-#abas button{flex:1;min-height:58px;color:var(--apoio);font-size:15px;text-align:center}
+#abas button{flex:1 1 auto;min-height:58px;color:var(--apoio);font-size:15px;text-align:center}
 #abas [aria-current]{color:var(--ouro);font-weight:600}
 #aviso{position:fixed;z-index:3;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-width:560px;margin:0 auto;background:#35332d;border-radius:12px;padding:13px 16px;overflow-wrap:anywhere}
-#caixa{width:min(520px,calc(100% - 32px));border:1px solid var(--linha);border-radius:16px;background:#0f0f0e;color:var(--texto);padding:20px}
-#caixa::backdrop{background:rgba(0,0,0,.7)}
-#caixa h2{margin:0;font-size:20px;color:var(--texto)}
+#caixa,#ficha{width:min(520px,calc(100% - 32px));border:1px solid var(--linha);border-radius:16px;background:#0f0f0e;color:var(--texto);padding:20px}
+#caixa::backdrop,#ficha::backdrop{background:rgba(0,0,0,.7)}
+#caixa h2,#ficha h2{margin:0;font-size:20px;color:var(--texto)}
 #x-texto{white-space:pre-line}
 #x-opcoes{gap:12px}
 #x-opcoes .bt{padding:10px 14px;line-height:1.3}

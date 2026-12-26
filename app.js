@@ -41,7 +41,7 @@ const novoPedido = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), 
 async function pedir(corpo, conexao) {
   if (exemplo) return apiExemplo(corpo);
   const c = conexao || cfg;
-  if (!c) throw new Error('O app está bloqueado.');
+  if (!c || !c.url) throw new Error('O app está bloqueado.');
   let resp, j;
   try {
     // text/plain evita a consulta prévia (OPTIONS), que o Apps Script não responde
@@ -51,7 +51,7 @@ async function pedir(corpo, conexao) {
     throw new Error(navigator.onLine === false ? 'Sem internet.' : 'O Google não respondeu. Confira a internet e atualize a tela antes de repetir.');
   }
   try { j = JSON.parse(await resp.text()); } catch (e) {
-    throw new Error('O Postador não reconheceu o app. Confira se o código novo foi publicado como Nova versão.');
+    throw new Error((c.quem || 'O Postador') + ' não reconheceu o app. Confira se o código novo foi publicado como Nova versão.');
   }
   if (j.erro === 'Pedido desconhecido.') j.erro = 'Essa função precisa do código novo do Postador. Cole, salve e publique como Nova versão.';
   if (!j.ok) throw Object.assign(new Error(j.erro || 'Não deu certo.'), { senha: j.senha, painel: j.posts ? j : null });
@@ -105,13 +105,13 @@ function perguntar(titulo, texto, sim, campo, inicial) {
 }
 
 /** Mostra várias opções, uma por linha: [código, título, explicação]. Cancelar devolve null. */
-function escolher(titulo, texto, opcoes) {
+function escolher(titulo, texto, opcoes, voltar) {
   return new Promise((fim) => {
     $('x-titulo').textContent = titulo; $('x-texto').textContent = texto; $('x-texto').hidden = !texto;
     $('x-campo').hidden = true; $('x-dupla').hidden = true; $('x-opcoes').hidden = false;
     const sair = (v) => { $('caixa').close(); fim(v); };
-    $('x-opcoes').replaceChildren(...opcoes.map(([v, t, s], i) => el('button', { type: 'button', className: 'bt ' + (i ? 'neutro' : 'principal'), onclick: () => sair(v) }, t, el('small', {}, s))),
-      el('button', { type: 'button', className: 'bt texto', onclick: () => sair(null) }, 'Voltar ao texto'));
+    $('x-opcoes').replaceChildren(...opcoes.map(([v, t, s], i) => el('button', { type: 'button', className: 'bt ' + (i ? 'neutro' : 'principal'), onclick: () => sair(v) }, t, s ? el('small', {}, s) : '')),
+      el('button', { type: 'button', className: 'bt texto', onclick: () => sair(null) }, voltar || 'Voltar ao texto'));
     $('x-nao').onclick = () => sair(null);
     $('caixa').oncancel = (e) => { e.preventDefault(); sair(null); };
     $('caixa').showModal(); $('x-titulo').focus();
@@ -121,7 +121,7 @@ function escolher(titulo, texto, opcoes) {
 /* ---------- Telas ---------- */
 function abrir(v) {
   vista = v;
-  ['clipping', 'alertas', 'posts', 'post', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
+  ['clipping', 'alertas', 'posts', 'post', 'casa', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
   document.querySelectorAll('#cabeca [data-c]').forEach((c) => { c.hidden = c.dataset.c !== v; });
   document.querySelectorAll('#abas button').forEach((b) => {
     if (b.dataset.t === (v === 'post' ? 'posts' : v)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -136,6 +136,7 @@ function desenhar() {
   if (vista === 'alertas') desenharAlertas();
   if (vista === 'posts') desenharPosts();
   if (vista === 'post') desenharPost();
+  if (vista === 'casa') { if (casaLigada() && !casaLendo && !casa) lerCasa(); else desenharCasa(); }
   if (vista === 'robos') desenharRobos();
 }
 function ligarSeg(id, aoMudar) {
@@ -538,6 +539,146 @@ async function encolher(arq) {
 }
 const local = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 
+/* ---------- Contas de Casa ----------
+   Fala direto com o robô das contas, com endereço e senha só dele, que ficam no mesmo cofre. */
+let casa = null, casaLendo = false, casaErro = '';
+const reais = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.');
+const num = (v) => String(v).replace('.', ',');
+const diaCurto = (iso) => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const nomeMes = (iso) => iso ? MESES[Number(iso.slice(5, 7)) - 1] : '–';
+const CORES = { verde: 'Verde', amarela: 'Amarela', vermelha1: 'Vermelha 1', vermelha2: 'Vermelha 2' };
+const hojeIso = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+const casaLigada = () => exemplo || !!(cfg && cfg.casa);
+
+const pedirCasa = (corpo, conexao) => pedir(corpo, Object.assign({ quem: 'O robô das contas' }, conexao || cfg && cfg.casa));
+function erroCasa(t) { $('h-erro').textContent = t || ''; $('h-erro').hidden = !t; }
+function senhaDaCasaMudou() { if (cfg) delete cfg.casa; casa = null; erroCasa('A senha das contas mudou. Conecte de novo.'); }
+async function lerCasa() {
+  if (casaLendo || !casaLigada()) return;
+  casaLendo = true; casaErro = ''; if (vista === 'casa') desenharCasa();
+  try { casa = await pedirCasa({ acao: 'casa' }); } catch (e) { if (e.senha) senhaDaCasaMudou(); else casaErro = e.message; }
+  casaLendo = false; if (vista === 'casa') desenharCasa();
+}
+$('h-atualizar').onclick = lerCasa;
+$('h-conectar').onsubmit = async (e) => {
+  e.preventDefault();
+  const url = $('h-url').value.trim(), senha = $('h-senha').value.trim();
+  if (!URL_OK.test(url)) return erroCasa('O endereço começa com https://script.google.com e termina em /exec.');
+  if (!senha) return erroCasa('Digite a senha.');
+  erroCasa(); $('h-ir').disabled = true; $('h-ir').textContent = 'Conectando…';
+  try {
+    const nova = { url: enviarPara(url), senha }, r = await pedirCasa({ acao: 'casa' }, nova);
+    if (!r.casa) throw new Error('Esse endereço é de outro robô. Use o do HAlexandre Contas.');
+    casa = r; trava.guardar = nova; modoTrava('guardar'); esperar();   // o cofre só fecha com o código
+  } catch (err) { erroCasa(err.message); }
+  $('h-ir').disabled = false; $('h-ir').textContent = 'Conectar';
+};
+
+/** Manda uma anotação para o robô. Devolve true se ele guardou. */
+async function anotar(corpo) {
+  if (ocupado) return false;
+  ocupado = true; estado('Salvando…'); travarBotoes(true);
+  let r = null;
+  try { r = await pedirCasa(Object.assign({ pedido: novoPedido() }, corpo)); }
+  catch (e) { if (e.senha) senhaDaCasaMudou(); else avisar(e.message, true); }
+  ocupado = false; estado(''); travarBotoes(false);
+  if (r && r.confirmar) return await perguntar('Confira o número', r.confirmar, 'Está certo') ? anotar(Object.assign({}, corpo, { certo: true })) : false;
+  if (r) { casa = r; if (r.aviso) avisar(r.aviso, r.aviso.length > 60); }
+  desenharCasa();
+  return !!r;
+}
+
+/** Janela com campos: [nome, rótulo, propriedades]. Devolve os valores, ou null se cancelar. */
+function preencher(titulo, texto, campos, sim, conferir) {
+  return new Promise((fim) => {
+    $('f-titulo').textContent = titulo; $('f-texto').textContent = texto; $('f-sim').textContent = sim; $('f-erro').hidden = true;
+    const caixas = campos.map(([, , p]) => el('input', Object.assign({ type: 'text', autocomplete: 'off' }, p)));
+    $('f-campos').replaceChildren(...campos.map(([, rotulo], i) => el('label', { className: 'campo' }, el('span', {}, rotulo), caixas[i])));
+    const sair = (v) => { $('ficha').close(); fim(v); };
+    $('f-form').onsubmit = (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(campos.map(([n], i) => [n, caixas[i].value.trim()])), erro = conferir(v);
+      if (erro) { $('f-erro').textContent = erro; $('f-erro').hidden = false; } else sair(v);
+    };
+    $('f-nao').onclick = () => sair(null);
+    $('ficha').oncancel = (e) => { e.preventDefault(); sair(null); };
+    $('ficha').showModal(); caixas[0].focus();
+  });
+}
+const NUMERO = /^\d[\d.]*(,\d+)?$/;
+const campoNumero = (n, rotulo, dica) => [n, rotulo, { inputMode: 'decimal', placeholder: dica }];
+const campoData = (n, rotulo, valor) => [n, rotulo, { type: 'date', value: valor }];
+async function anotarLeitura(id) {
+  const c = casa.contas[id], u = c.ultima;
+  const v = await preencher('Leitura da ' + c.nome.toLowerCase(), (u ? 'A última foi ' + num(u.leitura) + ', em ' + diaCurto(u.data) + '.' : '') + (id === 'agua' ? ' Use só os números pretos.' : ''),
+    [campoNumero('leitura', 'Número do relógio', u ? num(u.leitura) : ''), campoData('data', 'Dia da leitura', hojeIso())], 'Anotar',
+    (x) => !NUMERO.test(x.leitura) ? 'Digite só o número do relógio.' : !x.data ? 'Escolha o dia.' : x.data > hojeIso() ? 'Esse dia ainda não chegou.' : '');
+  if (v) anotar(Object.assign({ acao: 'leitura', conta: id }, v));
+}
+async function anotarConta(id) {
+  const c = casa.contas[id];
+  const v = await preencher('Chegou a conta de ' + c.nome.toLowerCase(), 'Use os dados do talão. A data é a da leitura, não a do vencimento.',
+    [campoNumero('leitura', 'Leitura atual', ''), campoData('data', 'Data da leitura', ''), campoNumero('valor', 'Total da conta (R$)', '0,00'), campoData('proxima', 'Próxima leitura, se o talão mostrar', '')], 'Guardar conta',
+    (x) => !NUMERO.test(x.leitura) ? 'Confira a leitura atual.' : !x.data ? 'Escolha a data da leitura.' : x.data > hojeIso() ? 'A data da leitura ainda não chegou.' : !NUMERO.test(x.valor) ? 'Confira o total. Exemplo: 63,58' : x.proxima && x.proxima <= x.data ? 'A próxima leitura precisa ser depois desta.' : '');
+  if (v) anotar(Object.assign({ acao: 'conta', conta: id }, v));
+}
+async function trocarBandeira() {
+  const b = casa.bandeira, br = (m) => m.slice(5) + '/' + m.slice(0, 4);
+  const mes = await escolher('Bandeira da luz', 'De qual mês?', [[b.mes, br(b.mes), 'Mês atual'], [b.proximo, br(b.proximo), 'Mês que vem']], 'Cancelar');
+  const cor = mes && await escolher('Bandeira de ' + br(mes), 'A cor vem escrita no talão e no site da Aneel.', Object.entries(CORES).map(([k, n]) => [k, n, k === b.cor && mes === b.mes ? 'Em uso agora' : '']), 'Cancelar');
+  if (cor) anotar({ acao: 'bandeira', mes, cor });
+}
+
+function colunas(c) {
+  const l = c.historico.slice(-5).map((h) => ({ v: h.valor, nome: nomeMes(h.data) }));
+  if (c.valor != null) l.push({ v: c.valor, nome: nomeMes(c.fim), agora: true });
+  if (l.length < 2) return '';
+  const maior = Math.max(...l.map((x) => x.v));
+  return el('ul', { className: 'colunas', aria: { label: 'Últimas contas e a previsão' } }, l.map((x) => {
+    const barra = el('i', { aria: { hidden: 'true' } }); barra.style.height = Math.max(3, Math.round(x.v / maior * 76)) + 'px';
+    return el('li', { className: x.agora ? 'agora' : '' }, num(x.v.toFixed(0)), barra, x.agora ? 'prevista' : x.nome);
+  }));
+}
+function medidor(id, c) {
+  const partes = [el('h2', {}, c.nome)], fato = (a, b) => el('div', {}, el('dt', {}, a), el('dd', {}, b));
+  if (c.falta) partes.push(el('p', { className: 'apoio' }, c.falta === 'conta' ? 'Anote a última conta ou uma leitura para começar.' : 'Anote outra leitura em alguns dias para eu prever.'));
+  else {
+    const dif = c.valor != null && c.anterior ? c.valor - c.anterior : 0;
+    partes.push(el('p', { className: 'preve' }, c.valor == null ? num(c.fecha) + ' ' + c.un : reais(c.valor)),
+      el('p', { className: 'apoio' }, 'Previsão para a leitura de ' + diaCurto(c.fim) + '. ' + (!c.anterior || c.valor == null ? '' : Math.abs(dif) < 3 ? 'Parecido com a última conta.' : reais(Math.abs(dif)) + (dif > 0 ? ' a mais' : ' a menos') + ' que a última.')));
+    if (c.dias) partes.push(el('dl', { className: 'fatos' },
+      c.ate != null ? fato('Se fechasse em ' + diaCurto(c.ultima.data), reais(c.ate)) : '',
+      fato('Gasto desde ' + diaCurto(c.desde), num(c.consumo) + ' ' + c.un + ' em ' + c.dias + (c.dias === 1 ? ' dia' : ' dias')),
+      fato('Por dia', num((c.consumo / c.dias).toFixed(id === 'agua' ? 2 : 1)) + ' ' + c.un + (c.normal ? ' (sua média: ' + num(c.normal.toFixed(id === 'agua' ? 2 : 1)) + ')' : '')),
+      fato('Deve fechar em', num(c.fecha) + ' ' + c.un)));
+    else partes.push(el('p', { className: 'aviso' }, 'Ainda sem leitura neste mês: usei a sua média.'));
+    if (c.passou) partes.push(el('p', { className: 'aviso' }, 'Já passou da data. Quando o talão chegar, toque em Chegou a conta.'));
+    else if (c.dias && Date.now() - new Date(c.ultima.data + 'T12:00') > 5 * 864e5) partes.push(el('p', { className: 'aviso' }, 'A última leitura é de ' + diaCurto(c.ultima.data) + '. Anote outra para acertar mais.'));
+  }
+  partes.push(colunas(c), el('div', { className: 'dupla' },
+    el('button', { type: 'button', className: 'bt principal', onclick: () => anotarLeitura(id) }, 'Anotar leitura'),
+    el('button', { type: 'button', className: 'bt neutro', onclick: () => anotarConta(id) }, 'Chegou a conta')));
+  return el('article', { className: 'medidor' }, partes);
+}
+function desenharCasa() {
+  const ligada = casaLigada();
+  $('h-conectar').hidden = ligada; $('h-atualizar').hidden = !ligada;
+  if (!ligada) { $('h-corpo').replaceChildren(); return; }
+  estado(casaLendo && casa ? 'Atualizando…' : '');
+  const partes = [];
+  if (casaErro) partes.push(el('p', { className: 'erro vazio', role: 'alert' }, casaErro));
+  if (!casa) partes.push(casaErro ? el('button', { type: 'button', className: 'bt neutro largo', onclick: lerCasa }, 'Tentar de novo') : el('p', { className: 'vazio', role: 'status' }, 'Carregando…'));
+  else {
+    const b = casa.bandeira;
+    partes.push(...['luz', 'agua'].filter((k) => casa.contas[k]).map((k) => medidor(k, casa.contas[k])),
+      el('div', { className: 'rodape' }, el('span', {}, 'Bandeira da luz: ' + (CORES[b.cor] || b.cor) + (b.certa ? '' : ' (confira)')), el('button', { type: 'button', className: 'bt texto', onclick: trocarBandeira }, 'Trocar')),
+      casa.desfazer ? el('div', { className: 'rodape' }, el('span', {}, 'Digitou errado?'), el('button', { type: 'button', className: 'bt texto', onclick: async () => { if (await perguntar('Desfazer a última anotação?', 'Vale também para o que foi mandado pelo Telegram.', 'Desfazer')) anotar({ acao: 'desfazer' }); } }, 'Desfazer a última')) : '',
+      el('p', { className: 'vazio' }, 'É uma estimativa. Quanto mais leituras, mais certa.'));
+  }
+  $('h-corpo').replaceChildren(...partes.filter(Boolean));
+}
+
 /* ---------- Robôs ---------- */
 function desenharRobos() {
   const v = painel && painel.vigia;
@@ -594,13 +735,13 @@ async function abrirCofre(codigo) {
   const c = guarda.ler('cofre');
   try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(c.iv) }, await chaveDo(codigo, deB64(c.sal)), deB64(c.dados)))); } catch (e) { return null; }
 }
-const TITULOS = { abrir: 'Digite seu código', criar: 'Crie um código de 6 números', repetir: 'Digite o mesmo código outra vez', atual: 'Digite o código atual' };
+const TITULOS = { abrir: 'Digite seu código', criar: 'Crie um código de 6 números', repetir: 'Digite o mesmo código outra vez', atual: 'Digite o código atual', guardar: 'Digite seu código para guardar a conexão' };
 const erroTrava = (t) => { $('k-erro').textContent = t || ''; };
 function modoTrava(modo) {
   trava.modo = modo; trava.digitos = '';
   $('k-titulo').textContent = TITULOS[modo];
   $('k-esqueci').hidden = modo !== 'abrir';
-  $('k-cancelar').hidden = !(modo === 'atual' || ((modo === 'criar' || modo === 'repetir') && guarda.ler('cofre')));
+  $('k-cancelar').hidden = !(modo === 'atual' || modo === 'guardar' || ((modo === 'criar' || modo === 'repetir') && guarda.ler('cofre')));
   pontos();
   if (!$('trava').open) { $('trava').showModal(); $('trava').focus(); }
 }
@@ -610,11 +751,12 @@ function pontos() {
   $('k-pontos').setAttribute('aria-label', n ? n + ' de 6 números digitados' : 'Nenhum número digitado');
 }
 function trancar() {
-  cfg = null; erroTrava('');
+  cfg = null; casa = null; erroTrava('');
   if ($('caixa').open) $('x-nao').click();
+  if ($('ficha').open) $('f-nao').click();
   modoTrava('abrir'); esperar();
 }
-function destrancar() { trava.toque = Date.now(); trava.modo = ''; trava.digitos = ''; trava.primeiro = ''; erroTrava(''); $('trava').close(); }
+function destrancar() { trava.toque = Date.now(); trava.modo = ''; trava.digitos = ''; trava.primeiro = ''; trava.guardar = null; erroTrava(''); $('trava').close(); }
 $('trava').addEventListener('cancel', (e) => e.preventDefault());
 $('trava').addEventListener('close', () => { if (trava.modo) $('trava').showModal(); });
 
@@ -622,7 +764,7 @@ let relogioTrava;
 function esperar() {
   clearTimeout(relogioTrava);
   const e = guarda.ler('erros'), falta = e ? Math.ceil((e.ate - Date.now()) / 1000) : 0;
-  const preso = falta > 0 && (trava.modo === 'abrir' || trava.modo === 'atual');
+  const preso = falta > 0 && ['abrir', 'atual', 'guardar'].includes(trava.modo);
   $('k-teclas').querySelectorAll('[data-n]').forEach((b) => { b.disabled = preso; });
   if (preso) { erroTrava('Muitas tentativas. Espere ' + falta + (falta === 1 ? ' segundo.' : ' segundos.')); relogioTrava = setTimeout(esperar, 1000); }
   else if (/^Muitas/.test($('k-erro').textContent)) erroTrava('');
@@ -648,6 +790,11 @@ async function digitar(n) {
     const aberta = await abrirCofre(codigo);
     if (aberta) {
       guarda.tirar('erros'); cfg = aberta;
+      if (modo === 'guardar') {
+        cfg.casa = trava.guardar;
+        if (!await fecharCofre(codigo, cfg)) { delete cfg.casa; trava.digitos = ''; pontos(); erroTrava('Não consegui guardar neste aparelho.'); return; }
+        $('h-senha').value = ''; $('h-url').value = ''; destrancar(); desenharCasa(); avisar('Contas de Casa conectadas.'); return;
+      }
       if (modo === 'atual') { erroTrava(''); modoTrava('criar'); } else { destrancar(); entrar(); }
       return;
     }
@@ -660,7 +807,7 @@ async function digitar(n) {
 $('k-teclas').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (b) digitar(b.dataset.n); });
 $('k-apagar').onclick = () => { if (!trava.ocupado) { trava.digitos = trava.digitos.slice(0, -1); pontos(); } };
 $('trava').addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) digitar(e.key); else if (e.key === 'Backspace') $('k-apagar').click(); });
-$('k-cancelar').onclick = destrancar;
+$('k-cancelar').onclick = () => { if (trava.guardar) casa = null; destrancar(); };
 $('k-esqueci').onclick = () => {
   if (!confirm('O app vai apagar deste aparelho o endereço e a senha. Os seus posts não mudam.\n\nDepois é só conectar de novo. Continuar?')) return;
   guarda.limpar(); location.reload();
@@ -674,7 +821,7 @@ const passou = () => cfg && !trava.modo && !exemplo && !ocupado && guarda.ler('c
 setInterval(() => { if (passou()) trancar(); }, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || exemplo) return;
-  if (passou()) trancar(); else if (cfg && !trava.modo && !ocupado) carregar();
+  if (passou()) trancar(); else if (cfg && !trava.modo && !ocupado) { carregar(); if (vista === 'casa') lerCasa(); }
 });
 
 /* ---------- Início ---------- */
@@ -691,8 +838,17 @@ const fazConta = { posts: [
   { id: 3, texto: 'Outro rascunho de exemplo, curto e direto.', status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false },
   { id: 2, texto: 'Post de exemplo que já está na fila.', status: 'Aprovado', quando: Date.now() + 3 * 864e5, link: '', obs: '', imagem: false },
   { id: 1, texto: 'Post de exemplo já publicado.', status: 'Publicado', quando: 0, link: '', obs: 'Publicado (exemplo)', imagem: false }] };
+function casaExemplo() {
+  const h = (dias) => { const d = new Date(Date.now() + dias * 864e5); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+  const hist = (l) => l.map((v, i) => ({ data: h(-20 - 30 * (l.length - 1 - i)), consumo: 0, dias: 30, valor: v }));
+  return { ok: true, casa: 1, desfazer: false, bandeira: { mes: h(0).slice(0, 7), cor: 'verde', certa: true, proximo: h(31).slice(0, 7) }, contas: {
+    luz: { nome: 'Luz', un: 'kWh', falta: '', valor: 210.4, ate: 132.1, fecha: 190, consumo: 120, dias: 20, normal: 5.8, desde: h(-20), fim: h(10), ultima: { data: h(0), leitura: 1120 }, anterior: 190, historico: hist([180, 205, 190]) },
+    agua: { nome: 'Água', un: 'm³', falta: '', valor: 90, ate: 70, fecha: 8, consumo: 5, dias: 20, normal: 0.27, desde: h(-20), fim: h(10), ultima: { data: h(0), leitura: 205 }, anterior: 91, historico: hist([85, 98, 91]) } } };
+}
 async function apiExemplo(p) {
   await new Promise((r) => setTimeout(r, 250));
+  if (p.acao === 'casa') return casaExemplo();
+  if (['leitura', 'conta', 'bandeira', 'desfazer'].includes(p.acao)) return Object.assign(casaExemplo(), { aviso: 'Anotado (exemplo, nada foi guardado).' });
   const post = fazConta.posts.find((x) => x.id === p.id);
   const base = () => ({ ok: true, versao: 2, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
     vigia: { quando: Date.now(), itens: [{ nome: 'Postador', ok: true, detalhe: 'Funcionando' }, { nome: 'Robô de Notícias', ok: true, detalhe: 'Funcionando, com 5 fontes' }, { nome: 'Rotina de exemplo', ok: false, detalhe: 'Não roda há 3 dias.' }, { nome: 'Backup', ok: null, detalhe: 'O primeiro sai no domingo.' }] } });

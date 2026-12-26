@@ -56,6 +56,9 @@
     <div data-c="post" hidden>
       <div class="topo"><button type="button" class="bt texto voltar" id="d-voltar">‹ Posts</button><h1 id="d-titulo"></h1></div>
     </div>
+    <div data-c="casa" hidden>
+      <div class="topo"><h1>Contas de Casa</h1><button type="button" class="bt texto" id="h-atualizar">Atualizar</button></div>
+    </div>
     <div data-c="robos" hidden>
       <div class="topo"><h1>Robôs</h1><button type="button" class="bt texto" id="b-conferir">Conferir agora</button></div>
     </div>
@@ -86,6 +89,19 @@
 
   <section id="v-post" hidden><div id="d-corpo"></div><input type="file" id="d-arquivo" accept="image/*" hidden></section>
 
+  <section id="v-casa" hidden>
+    <form id="h-conectar" class="pilha" novalidate hidden>
+      <p class="apoio">Ligue ao robô HAlexandre Contas. Você faz isso uma vez só neste aparelho.</p>
+      <label class="campo"><span>Endereço do robô (termina em /exec)</span>
+        <input id="h-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label class="campo"><span>Senha criada no item 4 do menu</span>
+        <input id="h-senha" type="password" autocomplete="off"></label>
+      <p class="erro" id="h-erro" role="alert" hidden></p>
+      <button class="bt principal" id="h-ir">Conectar</button>
+    </form>
+    <div id="h-corpo"></div>
+  </section>
+
   <section id="v-robos" hidden>
     <div id="b-corpo"></div>
     <h2>Este aparelho</h2>
@@ -109,6 +125,7 @@
   <button type="button" data-t="clipping">Clipping</button>
   <button type="button" data-t="alertas">Alertas</button>
   <button type="button" data-t="posts">Posts</button>
+  <button type="button" data-t="casa">Casa</button>
   <button type="button" data-t="robos">Robôs</button>
 </nav>
 
@@ -123,6 +140,19 @@
     <div class="dupla" id="x-dupla">
       <button type="button" class="bt neutro" id="x-nao">Cancelar</button>
       <button type="button" class="bt principal" id="x-sim"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ficha" aria-labelledby="f-titulo">
+  <form class="pilha" id="f-form" novalidate>
+    <h2 id="f-titulo" tabindex="-1"></h2>
+    <p class="apoio" id="f-texto"></p>
+    <div class="pilha" id="f-campos"></div>
+    <p class="erro" id="f-erro" role="alert" hidden></p>
+    <div class="dupla">
+      <button type="button" class="bt neutro" id="f-nao">Cancelar</button>
+      <button class="bt principal" id="f-sim"></button>
     </div>
   </form>
 </dialog>
