@@ -253,24 +253,43 @@ ligarSeg('l-tipo', (v) => { tipo = v; desenharAlertas(); window.scrollTo(0, 0); 
 ['l-busca', 'l-orgao', 'l-assunto'].forEach((id) => { $(id).oninput = () => { mostrar = 15; desenharAlertas(); }; });
 
 async function lerSite(nome) {
-  lidos[nome] = { lendo: true, dados: lidos[nome] && lidos[nome].dados };
+  const antes = lidos[nome] && lidos[nome].dados;
+  lidos[nome] = { lendo: true, dados: antes };
   try {
     const r = await fetch(SITES[nome], { credentials: 'omit', signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error();
     lidos[nome] = { quando: Date.now(), dados: await r.json() };
     if (nome === 'normas') lidos.normas.dados.atos.forEach((a) => { a.busca = semAcento([a.titulo, a.resumo, a.trecho, a.tipo, a.orgao].join(' ')); });
-  } catch (e) { lidos[nome] = { quando: Date.now(), erro: true }; }
+  } catch (e) { lidos[nome] = { quando: Date.now(), erro: true, dados: antes }; }   // se falhar, a lista anterior continua na tela
   if (vista === 'alertas') desenharAlertas();
 }
 /** Devolve o arquivo pronto; se ainda não leu (ou passou de 10 minutos), manda ler. */
 function doSite(nome) {
   const l = lidos[nome];
-  if (!l || (!l.lendo && !l.erro && Date.now() - l.quando > 600000)) lerSite(nome);
+  if (!l || (!l.lendo && (!l.erro || l.dados) && Date.now() - l.quando > 600000)) lerSite(nome);
   return lidos[nome];
 }
 const espera = (l, nomes) => l.erro
   ? [el('p', { className: 'erro vazio', role: 'alert' }, 'Não consegui ler agora. Confira a internet.'), el('button', { type: 'button', className: 'bt neutro largo', onclick: () => { nomes.forEach((n) => { delete lidos[n]; }); desenharAlertas(); } }, 'Tentar de novo')]
   : [el('p', { className: 'vazio', role: 'status' }, 'Carregando…')];
+
+/* Atualizar: lê de novo os arquivos que o robô já publicou. Não pede busca nova aos órgãos e não usa IA. */
+const ARQUIVOS_DE = { normas: ['normas', 'bilheteria'], ia: ['ia', 'ranking'], cinema: ['estreias', 'bilheteria'] };
+function dataDaLista() {
+  const d = (n) => lidos[n] && lidos[n].dados, n = d('normas'), i = d('ia'), c = d('estreias');
+  if (tipo === 'normas') return n ? String(n.atualizado_em || '') : '';
+  if (tipo === 'ia') return i && i[0] ? diaMes(i[0].dia) : '';
+  const q = c && new Date(c.atualizado_em);
+  return q && !isNaN(q) ? diaMes(q.getFullYear() + '-' + p2(q.getMonth() + 1) + '-' + p2(q.getDate())) + ' ' + p2(q.getHours()) + ':' + p2(q.getMinutes()) : '';
+}
+$('l-atualizar').onclick = async () => {
+  const nomes = ARQUIVOS_DE[tipo], b = $('l-atualizar'), antes = dataDaLista();
+  b.disabled = true; b.textContent = 'Lendo…';
+  await Promise.all(nomes.map(lerSite));
+  b.disabled = false; b.textContent = 'Atualizar';
+  if (!navigator.onLine || nomes.some((n) => lidos[n].erro)) avisar('Não consegui ler agora. Confira a internet.');
+  else avisar(antes && antes === dataDaLista() ? 'Você já está com a última lista.' : 'Lista atualizada.');
+};
 
 function desenharAlertas() {
   $('l-filtros').hidden = tipo !== 'normas';
@@ -278,6 +297,8 @@ function desenharAlertas() {
   try { partes = { normas: verNormas, ia: verIA, cinema: verCinema }[tipo](); }
   catch (e) { partes = [el('p', { className: 'erro vazio', role: 'alert' }, 'Recebi os dados num formato diferente do esperado.')]; }
   $('l-corpo').replaceChildren(...partes.flat().filter(Boolean));
+  const quando = dataDaLista();
+  $('l-quando').textContent = quando ? 'Lista de ' + quando : '';
 }
 
 function dolarDoDia() {

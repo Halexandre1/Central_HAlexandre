@@ -41,6 +41,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 #cabeca h1{font-size:24px}
 #cabeca .seg{margin:4px 0 0}
 #a-exemplo{margin-top:calc(env(safe-area-inset-top) + 12px)}
+#l-quando{font-size:14px;margin:-6px 0 12px;min-height:20px}
 .topo{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .vazio{color:var(--apoio);margin:28px 0 16px}
 .largo{width:100%;margin-top:12px}
