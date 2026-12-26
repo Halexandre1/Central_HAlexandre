@@ -117,8 +117,8 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .colunas .agora b{color:var(--ouro)}
 .colunas i::after{content:'';position:absolute;left:50%;top:12px;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #1a1a1a}
 .colunas small,.colunas em{display:block;height:19px;line-height:19px;font-size:13px;font-style:normal;white-space:nowrap}
-.colunas .subiu{color:#8fd6a0}
-.colunas .baixou{color:#ff9d8a}
+.colunas .subiu{color:#ff9d8a}
+.colunas .baixou{color:#8fd6a0}
 .colunas i{display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;padding-bottom:5px;color:#fff;font-style:normal;font-weight:600;font-size:14px;line-height:1.2;position:relative;background:#6d6a61;border-radius:4px 4px 0 0;margin:4px 0 6px}
 .colunas .agora{color:var(--ouro)}
 .colunas .agora i{background:var(--ouro);color:#1a1a1a}
