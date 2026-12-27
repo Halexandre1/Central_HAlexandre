@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '18', ATUALIZADA = '27/12/2026 às 12:37';
+const VERSAO = '19', ATUALIZADA = '27/12/2026 às 16:12';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -432,7 +432,7 @@ function verTop() {
     lista.slice(0, top10 ? 10 : 5).map((x, i) => el('p', { className: 'dolar' }, el('span', {}, (i + 1) + '. ' + x.nome, el('small', {}, ' ' + x.empresa)), el('span', { className: 'valor' }, nota(x.nota)))),
     el('button', { type: 'button', className: 'bt texto', onclick: () => { top10 = !top10; desenharAlertas(); } }, top10 ? 'Mostrar só 5' : 'Ver os 10'),
     mudou.length ? el('p', { className: 'simples' }, 'Desde o último post: ' + mudou.slice(0, 3).join('; ') + '.') : '',
-    el('div', { className: 'rodape' }, el('small', {}, (ult ? 'Último post: semana de ' + diaMes(ult.semana).slice(0, 5) : 'Atualizado em ' + diaMes(d.atualizado)) + '. Fonte: ', el('a', { href: linkOk(d.link), target: '_blank', rel: 'noopener noreferrer' }, 'Artificial Analysis')),
+    el('div', { className: 'rodape' }, el('small', {}, el('b', {}, 'Atualizado em ' + diaMes(d.atualizado).slice(0, 5) + '.'), (ult ? ' Último post: semana de ' + diaMes(ult.semana).slice(0, 5) + '.' : '') + ' Fonte: ', el('a', { href: linkOk(d.link), target: '_blank', rel: 'noopener noreferrer' }, 'Artificial Analysis')),
       botaoPost('top:' + d.atualizado, ideia, antes, depois, pronto))].flat();
 }
 
