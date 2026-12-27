@@ -36,6 +36,7 @@
 <main id="t-app" class="tela" hidden>
   <p class="faixa" id="a-exemplo" hidden>Dados de exemplo. <button type="button" id="a-sair-exemplo">Conectar o meu</button></p>
   <header id="cabeca">
+    <div data-c="inicio" hidden><div class="topo"><h1>Início</h1><button type="button" class="bt texto" id="i-atualizar">Atualizar</button></div><p class="apoio" id="i-dia"></p></div>
     <div data-c="clipping" hidden><div class="topo"><h1>Clipping Fiscal</h1></div></div>
     <div data-c="alertas" hidden>
       <div class="topo"><h1>Alertas</h1><button type="button" class="bt texto" id="l-atualizar">Atualizar</button></div>
@@ -61,13 +62,14 @@
       <div class="topo"><h1>Contas de Casa</h1><button type="button" class="bt texto" id="h-atualizar">Atualizar</button></div>
     </div>
     <div data-c="robos" hidden>
-      <div class="topo"><h1>Robôs</h1><button type="button" class="bt texto" id="b-conferir">Conferir agora</button></div>
+      <div class="topo"><button type="button" class="bt texto voltar" id="b-voltar">‹ Início</button><h1>Robôs</h1><button type="button" class="bt texto" id="b-conferir">Conferir agora</button></div>
     </div>
     <p class="estado" id="a-estado" role="status"></p>
   </header>
 
+  <section id="v-inicio" hidden><div id="i-alerta"></div><div class="crc" id="crc"></div><div id="i-corpo"></div></section>
+
   <section id="v-clipping" hidden>
-    <div class="crc" id="crc"></div>
     <div class="seg" id="n-horas" role="group" aria-label="Período">
       <button type="button" data-v="24" aria-pressed="true">24 horas</button>
       <button type="button" data-v="168" aria-pressed="false">7 dias</button>
@@ -123,11 +125,11 @@
 </main>
 
 <nav id="abas" hidden>
+  <button type="button" data-t="inicio">Início</button>
   <button type="button" data-t="clipping">Clipping</button>
   <button type="button" data-t="alertas">Alertas</button>
   <button type="button" data-t="posts">Posts</button>
   <button type="button" data-t="casa">Casa</button>
-  <button type="button" data-t="robos">Robôs</button>
   <p id="versao" class="apoio"></p>
 </nav>
 

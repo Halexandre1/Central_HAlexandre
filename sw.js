@@ -1,7 +1,7 @@
 /* Central HAlexandre: guarda só a tela do app no aparelho.
    Com internet, usa sempre a versão mais nova; sem internet, a guardada.
    Os pedidos ao Google (script.google.com) não passam por aqui. */
-const CACHE = 'central-v17';
+const CACHE = 'central-v18';
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'logo-marca.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

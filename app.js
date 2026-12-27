@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '17', ATUALIZADA = '27/12/2026 às 12:15';
+const VERSAO = '18', ATUALIZADA = '27/12/2026 às 12:37';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -20,7 +20,7 @@ const guarda = {
 let cfg = null;        // endereço e senha: só na memória, enquanto o app está destravado
 let exemplo = false;
 let painel = null;     // posts, robôs e horários
-let vista = 'clipping';
+let vista = 'inicio';
 let aberto = null;     // post aberto
 const clips = {};      // clipping de cada período
 const viraram = {};    // notícias que já viraram rascunho
@@ -75,6 +75,7 @@ async function fazer(corpo, andamento) {
     if (err.painel) painel = err.painel;
     if (err.senha) senhaMudou(); else avisar(err.message, true);
   }
+  if (painel) guardarResumo('p', doPainel());
   ocupado = false; estado(''); travarBotoes(false);
   return r;
 }
@@ -123,18 +124,19 @@ function escolher(titulo, texto, opcoes, voltar) {
 /* ---------- Telas ---------- */
 function abrir(v) {
   vista = v;
-  ['clipping', 'alertas', 'posts', 'post', 'casa', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
+  ['inicio', 'clipping', 'alertas', 'posts', 'post', 'casa', 'robos'].forEach((n) => { $('v-' + n).hidden = n !== v; });
   document.querySelectorAll('#cabeca [data-c]').forEach((c) => { c.hidden = c.dataset.c !== v; });
   document.querySelectorAll('#abas button').forEach((b) => {
-    if (b.dataset.t === (v === 'post' ? 'posts' : v)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset.t === (v === 'post' ? 'posts' : v === 'robos' ? 'inicio' : v)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  desenhar();
+  if (v === 'inicio' && !carregando && Date.now() - (horaDoPainel.p || 0) > 300000 && painel) { carregar(); lerCasa(); } else desenhar();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('#abas button').forEach((b) => { b.onclick = async () => { if (await podeSair()) abrir(b.dataset.t); }; });
 function mostrarApp(sim) { $('t-app').hidden = !sim; $('abas').hidden = !sim; $('t-conectar').hidden = sim; }
 function desenhar() {
-  if (vista === 'clipping') { desenharCrc(); desenharClipping(); }
+  if (vista === 'clipping') desenharClipping();
+  if (vista === 'inicio') desenharInicio();
   if (vista === 'alertas') desenharAlertas();
   if (vista === 'posts') desenharPosts();
   if (vista === 'post') desenharPost();
@@ -151,13 +153,71 @@ function ligarSeg(id, aoMudar) {
 }
 
 async function carregar() {
-  estado('Atualizando…');
-  try {
-    const r = await pedir({ acao: 'inicio' });
-    painel = r; estado('');
-    if (vista !== 'post') desenhar();
-  } catch (err) { if (err.senha) senhaMudou(); else estado(err.message); }
+  carregando++; if (vista !== 'inicio') estado('Atualizando…'); else desenharInicio();
+  let falha = null;
+  try { painel = await pedir({ acao: 'inicio' }); painelErro = false; guardarResumo('p', doPainel()); } catch (err) { falha = err; painelErro = true; }
+  carregando--;
+  if (falha && falha.senha) return senhaMudou();
+  estado(falha && vista !== 'inicio' ? falha.message : '');
+  if (vista === 'inicio') desenharInicio(); else if (!falha && vista !== 'post') desenhar();
 }
+
+/* ---------- Início: só resume o que já está pronto. Não chama a IA e não mostra os valores das contas. ---------- */
+const quantos = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+function resumo(titulo, linhas, tocar) {
+  return el('button', { type: 'button', className: 'resumo', onclick: tocar }, el('b', {}, titulo), el('span', {}, linhas.filter(Boolean).map((l, i) => i ? el('small', {}, l) : l)));
+}
+/* O último resumo fica no aparelho para abrir na hora: só contagens e datas, sem valores, textos ou senhas. */
+const NAO_LEU = 'Não consegui ler agora';
+let painelErro = false, carregando = 0, casaCaiu = false;
+const horaDoPainel = {};
+function guardarResumo(parte, v) {
+  v.q = horaDoPainel[parte] = Date.now();
+  if (!exemplo && cfg) guarda.por('resumo', Object.assign(guarda.ler('resumo') || {}, { [parte]: v }));
+}
+const doPainel = () => { const v = painel.vigia, f = doGrupo('fila').map((p) => p.quando).sort((a, b) => a - b); return { rascunhos: doGrupo('rascunhos').length, fila: f[0] || 0, vigia: v ? v.quando : 0, ruins: v ? v.itens.filter((i) => i.ok === false).length : 0 }; };
+const daCasa = () => ['luz', 'agua'].filter((k) => casa.contas[k]).map((k) => ({ k, fim: casa.contas[k].fim || '', passou: !!casa.contas[k].passou }));
+function resumoDas(ms) { const d = new Date(ms), h = p2(d.getHours()) + ':' + p2(d.getMinutes()); return d.toDateString() === new Date().toDateString() ? 'resumo das ' + h : 'resumo de ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' às ' + h; }
+function desenharInicio() {
+  estado('');
+  const alertas = (t) => { tipo = t; $('l-tipo').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === t))); abrir('alertas'); };
+  desenharCrc();
+  if (casaLigada() && !casa && !casaLendo && !casaErro) lerCasa();
+  if (!clips[24] && !buscando) buscarClipping({ so: true }, 24);
+  const salvo = exemplo ? {} : guarda.ler('resumo') || {}, ligada = casaLigada();
+  const P = painel ? doPainel() : salvo.p, C = !ligada ? null : casa ? daCasa() : salvo.c && salvo.c.contas, clip = clips[24], NOMES = { luz: 'Luz', agua: 'Água' };
+  // só está em dia quando tudo respondeu agora
+  const falhou = [painelErro && 'posts e robôs', ligada && casaErro && 'contas da casa'].filter(Boolean);
+  const esperando = carregando > 0 || casaLendo || (!painel && !painelErro) || (ligada && !casa && !casaErro);
+  const horas2 = [P && (horaDoPainel.p || salvo.p && salvo.p.q), C && (horaDoPainel.c || salvo.c && salvo.c.q)].filter(Boolean), velho = horas2.length ? resumoDas(Math.min(...horas2)) : '';
+  $('i-dia').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.]/g, '') + (esperando ? ' · ' + (velho ? velho + ', ' : '') + 'atualizando…' : velho ? ' · ' + velho : '');
+  const pede = [], pede1 = (t, ir) => pede.push(el('button', { type: 'button', className: 'pede', onclick: ir }, t));
+  if (P && P.rascunhos) pede1(quantos(P.rascunhos, 'rascunho para aprovar', 'rascunhos para aprovar'), () => abrirPosts('rascunhos'));
+  const parado = P && Date.now() - P.vigia > 2 * 864e5;
+  if (P && P.ruins) { const n = painel && P.ruins === 1 ? painel.vigia.itens.find((i) => i.ok === false).nome : ''; pede1(n ? n + ' com problema' : quantos(P.ruins, 'robô', 'robôs') + ' com problema', () => abrir('robos')); }
+  if (parado) pede1(P.vigia ? 'Robôs sem conferência desde ' + p2(new Date(P.vigia).getDate()) + '/' + p2(new Date(P.vigia).getMonth() + 1) : 'Robôs ainda não conferidos', () => abrir('robos'));
+  if (casaCaiu && !ligada) pede1('Conecte de novo as contas da casa', () => abrir('casa'));
+  (C || []).forEach((c) => { if (c.passou) pede1(NOMES[c.k] + ': confira se o talão chegou', () => abrir('casa')); });
+  const bem = !pede.length && !esperando && !falhou.length;
+  $('i-alerta').className = 'alerta' + (bem ? ' bem' : !pede.length && !falhou.length ? ' neutra' : '');
+  $('i-alerta').replaceChildren(el('b', {}, pede.length ? 'Precisa de você' : bem ? 'Tudo em dia' : falhou.length ? 'Não consegui conferir tudo' : 'Conferindo…'), ...pede,
+    falhou.length ? el('p', { className: 'falhou' }, 'Sem resposta agora: ' + falhou.join(' e ') + '. Toque em Atualizar.') : '');
+  const normas = doSite('normas'), bil = doSite('bilheteria'), est = doSite('estreias'), car = doSite('cartaz'), vazio = (l) => l.erro ? NAO_LEU : 'Carregando…';
+  const atos = normas.dados ? normas.dados.atos : [], ultimo = atos.reduce((m, a) => a.data > m ? a.data : m, ''), dolar = bil.dados && bil.dados.dolar;
+  const passando = car.dados ? listaCartaz(car.dados) : [], prox = est.dados ? est.dados.filmes.filter((f) => f.estreia >= hojeIso()).sort((a, b) => a.estreia < b.estreia ? -1 : a.estreia > b.estreia ? 1 : b.popularidade - a.popularidade)[0] : null;
+  const k = salvo.k && new Date(salvo.k.q).toDateString() === new Date().toDateString() ? salvo.k.n : 0;
+  const noticias = clip && clip.itens ? [clip.itens.length ? quantos(clip.itens.length, 'notícia', 'notícias') : 'Nenhuma notícia relevante', clip.itens.length ? clip.itens[0].titulo : ''] : k ? [quantos(k, 'notícia', 'notícias')] : [!clip ? 'Carregando…' : clips.erro24 ? NAO_LEU : 'Ainda não foi feito hoje'];
+  const semPainel = painelErro ? NAO_LEU : 'Carregando…';
+  $('i-corpo').replaceChildren(
+    resumo('Clipping', noticias, () => abrir('clipping')),
+    resumo('Normas', [ultimo ? quantos(atos.filter((a) => a.data === ultimo).length, 'norma', 'normas') + ' em ' + diaMes(ultimo).slice(0, 5) : vazio(normas), dolar && dolar.valor ? 'Dólar R$ ' + Number(dolar.valor).toFixed(4).replace('.', ',') : ''], () => alertas('normas')),
+    resumo('Posts', [!P ? semPainel : P.fila ? 'Próximo sai ' + quandoFoi(P.fila) : 'Nenhum post na fila'], () => abrirPosts('fila')),
+    resumo('Casa', !ligada ? ['Ainda não conectada'] : C && C.length ? ['Próxima leitura', C.map((c) => NOMES[c.k] + (c.fim ? ' ' + diaCurto(c.fim) : ' sem previsão')).join(' · ')] : [casaErro ? NAO_LEU : C ? 'Nenhuma conta anotada' : 'Carregando…'], () => abrir('casa')),
+    resumo('Cinema', [passando.length ? quantos(passando.length, 'filme', 'filmes') + ' em cartaz' : car.dados ? 'Sem lista de cartaz agora' : vazio(car), prox ? 'Estreia ' + diaMes(prox.estreia).slice(0, 5) + ': ' + prox.titulo : ''], () => alertas('cinema')),
+    resumo('Robôs', [!P ? semPainel : !P.vigia ? 'Ainda não conferidos' : P.ruins ? quantos(P.ruins, 'precisa', 'precisam') + ' de atenção' : parado ? 'Conferência atrasada' : 'Todos funcionando'], () => abrir('robos')));
+}
+$('b-voltar').onclick = () => abrir('inicio');
+$('i-atualizar').onclick = () => { ['normas', 'bilheteria', 'estreias', 'cartaz'].forEach(lerSite); if (casaLigada()) lerCasa(); if (!buscando && !(clips[24] && clips[24].itens)) { delete clips[24]; } carregar(); desenharInicio(); };
 
 /* ---------- Cartão do CRC ---------- */
 function semana() { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -176,13 +236,12 @@ function desenharCrc() {
 /* ---------- Clipping ---------- */
 let horas = 24, buscando = 0;
 ligarSeg('n-horas', (v) => { horas = Number(v); desenharClipping(); });
-async function buscarClipping(opcoes) {
+async function buscarClipping(opcoes, h = horas) {
   if (buscando) return;
-  const h = horas;
-  buscando = opcoes && opcoes.so ? 1 : 2; clips['erro' + h] = ''; desenharClipping();
-  try { clips[h] = await pedir(Object.assign({ acao: 'clipping', horas: h }, opcoes)); }
+  buscando = opcoes && opcoes.so ? 1 : 2; clips['erro' + h] = ''; if (vista === 'clipping') desenharClipping();
+  try { clips[h] = await pedir(Object.assign({ acao: 'clipping', horas: h }, opcoes)); if (h === 24 && clips[h].itens) guardarResumo('k', { n: clips[h].itens.length }); }
   catch (err) { if (err.senha) senhaMudou(); clips['erro' + h] = err.message; if (!clips[h]) clips[h] = { itens: null }; }
-  buscando = 0; if (vista === 'clipping') desenharClipping();
+  buscando = 0; if (vista === 'clipping') desenharClipping(); if (vista === 'inicio') desenharInicio();
 }
 function desenharClipping() {
   const corpo = $('n-corpo'), c = clips[horas], erro = clips['erro' + horas];
@@ -263,7 +322,7 @@ async function lerSite(nome) {
     lidos[nome] = { quando: Date.now(), dados: await r.json() };
     if (nome === 'normas') lidos.normas.dados.atos.forEach((a) => { a.busca = semAcento([a.titulo, a.resumo, a.trecho, a.tipo, a.orgao].join(' ')); });
   } catch (e) { lidos[nome] = { quando: Date.now(), erro: true, dados: antes }; }   // se falhar, a lista anterior continua na tela
-  if (vista === 'alertas') desenharAlertas();
+  if (vista === 'alertas') desenharAlertas(); if (vista === 'inicio') desenharInicio();
 }
 /** Devolve o arquivo pronto; se ainda não leu (ou passou de 10 minutos), manda ler. */
 function doSite(nome) {
@@ -389,9 +448,10 @@ function filmeEmCartaz(f) {
   return el('article', { className: 'noticia' }, el('a', Object.assign({ href: link(onde[0]) }, fora), f.titulo),
     el('div', {}, el('small', {}, f.generos), b), opcoes);
 }
+const listaCartaz = (d) => (d.filmes || []).filter((f) => /^[a-z0-9-]{1,120}$/.test(f.slug) && ondePassa(f).length);
 function emCartaz() {
   const c = doSite('cartaz'); if (!c.dados) return [];
-  const v = (c.dados.filmes || []).filter((f) => /^[a-z0-9-]{1,120}$/.test(f.slug) && ondePassa(f).length);
+  const v = listaCartaz(c.dados);
   return v.length ? [el('h2', {}, 'Em cartaz nos seus cinemas'), v.map(filmeEmCartaz)] : [];
 }
 function verCinema() {
@@ -593,12 +653,12 @@ const casaLigada = () => exemplo || !!(cfg && cfg.casa);
 
 const pedirCasa = (corpo, conexao) => pedir(corpo, Object.assign({ quem: 'O robô das contas' }, conexao || cfg && cfg.casa));
 function erroCasa(t) { $('h-erro').textContent = t || ''; $('h-erro').hidden = !t; }
-function senhaDaCasaMudou() { if (cfg) delete cfg.casa; casa = null; erroCasa('A senha das contas mudou. Conecte de novo.'); }
+function senhaDaCasaMudou() { if (cfg) delete cfg.casa; casa = null; casaCaiu = true; erroCasa('A senha das contas mudou. Conecte de novo.'); }
 async function lerCasa() {
   if (casaLendo || !casaLigada()) return;
   casaLendo = true; casaErro = ''; if (vista === 'casa') desenharCasa();
-  try { casa = await pedirCasa({ acao: 'casa' }); } catch (e) { if (e.senha) senhaDaCasaMudou(); else casaErro = e.message; }
-  casaLendo = false; if (vista === 'casa') desenharCasa();
+  try { casa = await pedirCasa({ acao: 'casa' }); guardarResumo('c', { contas: daCasa() }); } catch (e) { if (e.senha) senhaDaCasaMudou(); else casaErro = e.message; }
+  casaLendo = false; if (vista === 'casa') desenharCasa(); if (vista === 'inicio') desenharInicio();
 }
 $('h-atualizar').onclick = lerCasa;
 $('h-conectar').onsubmit = async (e) => {
@@ -624,7 +684,7 @@ async function anotar(corpo) {
   catch (e) { if (e.senha) senhaDaCasaMudou(); else avisar(e.message, true); }
   ocupado = false; estado(''); travarBotoes(false);
   if (r && r.confirmar) return await perguntar('Confira o número', r.confirmar, 'Está certo') ? anotar(Object.assign({}, corpo, { certo: true })) : false;
-  if (r) { casa = r; if (r.aviso) avisar(r.aviso, r.aviso.length > 60); }
+  if (r) { casa = r; guardarResumo('c', { contas: daCasa() }); if (r.aviso) avisar(r.aviso, r.aviso.length > 60); }
   desenharCasa();
   return !!r;
 }
@@ -765,10 +825,10 @@ $('f-conectar').onsubmit = async (e) => {
   $('c-ir').disabled = false; $('c-ir').textContent = 'Conectar';
 };
 function senhaMudou() {
-  guarda.tirar('cofre'); cfg = null; painel = null;
+  guarda.tirar('cofre'); guarda.tirar('resumo'); cfg = null; painel = null; casa = null;
   mostrarApp(false); erroConectar('A senha mudou. Conecte de novo com a senha atual.');
 }
-$('c-exemplo').onclick = () => { exemplo = true; $('a-exemplo').hidden = false; $('r-ajustes').hidden = true; $('r-tempo-c').hidden = true; mostrarApp(true); abrir('clipping'); carregar(); };
+$('c-exemplo').onclick = () => { exemplo = true; $('a-exemplo').hidden = false; $('r-ajustes').hidden = true; $('r-tempo-c').hidden = true; mostrarApp(true); abrir('inicio'); carregar(); };
 $('a-sair-exemplo').onclick = () => location.reload();
 $('r-sair').onclick = async () => { if (await perguntar('Desconectar este aparelho?', 'O endereço e a senha são apagados daqui. Os seus posts não mudam.', 'Desconectar')) { guarda.limpar(); location.reload(); } };
 
@@ -849,7 +909,7 @@ async function digitar(n) {
       if (modo === 'guardar') {
         cfg.casa = trava.guardar;
         if (!await fecharCofre(codigo, cfg)) { delete cfg.casa; trava.digitos = ''; pontos(); erroTrava('Não consegui guardar neste aparelho.'); return; }
-        $('h-senha').value = ''; $('h-url').value = ''; destrancar(); desenharCasa(); avisar('Contas de Casa conectadas.'); return;
+        $('h-senha').value = ''; $('h-url').value = ''; destrancar(); casaCaiu = false; casaErro = ''; guardarResumo('c', { contas: daCasa() }); desenharCasa(); avisar('Contas de Casa conectadas.'); return;
       }
       if (modo === 'atual') { erroTrava(''); modoTrava('criar'); } else { destrancar(); entrar(); }
       return;
@@ -877,7 +937,7 @@ const passou = () => cfg && !trava.modo && !exemplo && !ocupado && guarda.ler('c
 setInterval(() => { if (passou()) trancar(); }, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || exemplo) return;
-  if (passou()) trancar(); else if (cfg && !trava.modo && !ocupado) { carregar(); if (vista === 'casa') lerCasa(); }
+  if (passou()) trancar(); else if (cfg && !trava.modo && !ocupado) { carregar(); if (vista === 'casa' || vista === 'inicio') lerCasa(); }
 });
 
 /* ---------- Início ---------- */
@@ -885,8 +945,9 @@ $('versao').textContent = 'Versão ' + VERSAO + ', atualizada em ' + ATUALIZADA;
 let entrou = false;
 function entrar() {
   mostrarApp(true);
-  if (!entrou) { entrou = true; abrir('clipping'); }
-  if (!painel) { desenhar(); carregar(); }
+  if (!entrou) { entrou = true; abrir('inicio'); }
+  if (!painel || vista === 'inicio') desenhar();
+  carregar();   // depois de desbloquear, confere tudo de novo
 }
 
 /* ---------- Dados de exemplo ---------- */

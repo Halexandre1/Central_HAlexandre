@@ -155,3 +155,22 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 #k-teclas .acao{background:none;font-size:15px;color:var(--ouro)}
 #k-teclas button:disabled{opacity:.4}
 @media (max-height:700px){#trava .marca{width:72px;height:72px}#k-pontos{margin-top:14px}#k-teclas{grid-template-columns:repeat(3,62px);gap:8px 22px;margin-top:4px}#k-teclas button{height:62px}}
+
+#i-dia{font-size:14px;margin:-6px 0 4px}
+.alerta{background:#33260c;border-radius:12px;padding:10px 14px 4px;margin:0 0 10px}
+.alerta>b{display:block;color:#ffd68a;font-size:16px}
+.alerta.bem{background:#10261a;padding-bottom:10px}
+.alerta.neutra{background:var(--campo);padding-bottom:10px}
+.alerta.neutra>b{color:var(--texto)}
+.falhou{margin:4px 0 8px;font-size:15px}
+.alerta.bem>b{color:#8fe0ab}
+.pede,.resumo{position:relative;display:block;width:100%;padding-right:22px}
+.pede{min-height:44px;font-size:16px}
+.pede+.pede{border-top:1px solid #57431b}
+.pede::after,.resumo::after{content:'›';position:absolute;right:2px;top:50%;transform:translateY(-54%);color:var(--apoio);font-size:22px}
+.resumo{display:grid;grid-template-columns:78px 1fr;align-items:center;min-height:57px;padding-top:7px;padding-bottom:7px;border-bottom:1px solid var(--linha);line-height:1.3}
+.resumo b{color:var(--ouro);font-size:15px}
+.resumo span{min-width:0;font-size:16px}
+.resumo small{display:block;color:var(--apoio);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-inicio .crc{padding:8px 14px;margin-bottom:4px}
+#v-inicio .crc a{font-size:15px;padding:3px 0}
