@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '16', ATUALIZADA = '27/12/2026 às 11:51';
+const VERSAO = '17', ATUALIZADA = '27/12/2026 às 12:15';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -232,7 +232,7 @@ const noticia = (i) => cartao(i.titulo, i.link, i.resumo, i.fonte, botaoPost(i.i
 /* ---------- Alertas ----------
    Lê os mesmos arquivos públicos que o robô do Telegram usa, nos sites do próprio autor.
    Não usa senha, e nada do que está no app é enviado para lá. */
-const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', ranking: '/Radar_IA/ranking.json', estreias: '/Estreias_Cinema/estreias.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
+const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', ranking: '/Radar_IA/ranking.json', estreias: '/Estreias_Cinema/estreias.json', cartaz: '/Estreias_Cinema/em_cartaz.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
 const ASSUNTOS = {
   'Reforma tributária': /\bcbs\b|\bibs\b|reforma tributaria|impostos? seletivo|bens e servicos/,
   'ISS': /\biss(qn)?\b|impostos? sobre servicos/,
@@ -276,7 +276,7 @@ const espera = (l, nomes) => l.erro
   : [el('p', { className: 'vazio', role: 'status' }, 'Carregando…')];
 
 /* Atualizar: lê de novo os arquivos que o robô já publicou. Não pede busca nova aos órgãos e não usa IA. */
-const ARQUIVOS_DE = { normas: ['normas', 'bilheteria'], ia: ['ia', 'ranking'], cinema: ['estreias', 'bilheteria'] };
+const ARQUIVOS_DE = { normas: ['normas', 'bilheteria'], ia: ['ia', 'ranking'], cinema: ['cartaz', 'estreias', 'bilheteria'] };
 function dataDaLista() {
   const d = (n) => lidos[n] && lidos[n].dados, n = d('normas'), i = d('ia'), c = d('estreias');
   if (tipo === 'normas') return n ? String(n.atualizado_em || '') : '';
@@ -377,16 +377,22 @@ function verTop() {
       botaoPost('top:' + d.atualizado, ideia, antes, depois, pronto))].flat();
 }
 
-/* Só links: a compra acontece no Ingresso.com e a Central não vê login nem cartão. */
-const CINEMAS = [
-  ['Cineflix Aparecida', 'https://www.ingresso.com/cinema/cineflix-aparecida-de-goiania?city=aparecida-de-goiania'],
-  ['Cinemark Flamboyant', 'https://www.ingresso.com/cinema/cinemark-flamboyant-goiania?city=goiania'],
-];
-function ingresso(titulo) {
-  const opcoes = el('p', { className: 'cinemas', hidden: true }, CINEMAS.map(([nome, href]) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, nome)));
-  const b = el('button', { type: 'button', className: 'bt texto', aria: { expanded: 'false', label: 'Comprar ingresso para ' + titulo } }, 'Comprar ingresso');
+/* Em cartaz nos cinemas dele. Só links: a compra acontece no Ingresso.com e a Central não vê login nem cartão. */
+const CINEMAS = { cineflix: ['Cineflix Aparecida', 'aparecida-de-goiania', '1655'], flamboyant: ['Cinemark Flamboyant', 'goiania', '435'] };
+/* Só vale o cinema em que o filme foi visto nos últimos 3 dias: lista parada não fica enganando. */
+const ondePassa = (f) => Object.keys(CINEMAS).filter((c) => f.cinemas && Date.now() - Date.parse(f.cinemas[c] + 'T00:00:00-03:00') < 3 * 864e5);
+function filmeEmCartaz(f) {
+  const onde = ondePassa(f), link = (c) => 'https://www.ingresso.com/filme/' + f.slug + '?city=' + CINEMAS[c][1] + '#cinema=' + CINEMAS[c][2], fora = { target: '_blank', rel: 'noopener noreferrer' };
+  const opcoes = el('p', { className: 'cinemas', hidden: true }, onde.map((c) => el('a', Object.assign({ href: link(c) }, fora), CINEMAS[c][0])));
+  const b = el('button', { type: 'button', className: 'bt texto', aria: { expanded: 'false', label: 'Comprar ingresso para ' + f.titulo } }, 'Comprar ingresso');
   b.onclick = () => { opcoes.hidden = !opcoes.hidden; b.setAttribute('aria-expanded', String(!opcoes.hidden)); };
-  return [b, opcoes];
+  return el('article', { className: 'noticia' }, el('a', Object.assign({ href: link(onde[0]) }, fora), f.titulo),
+    el('div', {}, el('small', {}, f.generos), b), opcoes);
+}
+function emCartaz() {
+  const c = doSite('cartaz'); if (!c.dados) return [];
+  const v = (c.dados.filmes || []).filter((f) => /^[a-z0-9-]{1,120}$/.test(f.slug) && ondePassa(f).length);
+  return v.length ? [el('h2', {}, 'Em cartaz nos seus cinemas'), v.map(filmeEmCartaz)] : [];
 }
 function verCinema() {
   const e = doSite('estreias'), b = doSite('bilheteria');
@@ -394,13 +400,13 @@ function verCinema() {
   const iso = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   const seg = new Date(); seg.setHours(12, 0, 0, 0); seg.setDate(seg.getDate() - (seg.getDay() + 6) % 7);
   const dia = (n) => { const d = new Date(seg); d.setDate(d.getDate() + n); return iso(d); };
-  const filme = (f) => { const [comprar, opcoes] = ingresso(f.titulo); return el('article', { className: 'noticia' }, el('a', { href: /^tt\d+$/.test(f.imdb) ? 'https://www.imdb.com/title/' + f.imdb + '/' : 'https://www.imdb.com/find/?q=' + encodeURIComponent(f.titulo), target: '_blank', rel: 'noopener noreferrer' }, f.titulo),
-    el('div', {}, el('small', {}, [diaMes(f.estreia).slice(0, 5), f.generos].filter(Boolean).join(' · ')), comprar), opcoes); };
+  const filme = (f) => el('article', { className: 'noticia' }, el('a', { href: /^tt\d+$/.test(f.imdb) ? 'https://www.imdb.com/title/' + f.imdb + '/' : 'https://www.imdb.com/find/?q=' + encodeURIComponent(f.titulo), target: '_blank', rel: 'noopener noreferrer' }, f.titulo),
+    el('p', { className: 'simples' }, [diaMes(f.estreia).slice(0, 5), f.generos].filter(Boolean).join(' · ')));
   const semanaDe = (t, i, f) => { const v = e.dados.filmes.filter((x) => x.estreia >= dia(i) && x.estreia <= dia(f)).sort((x, y) => x.estreia < y.estreia ? -1 : x.estreia > y.estreia ? 1 : y.popularidade - x.popularidade).slice(0, 12);
     return [el('h2', {}, t), v.length ? v.map(filme) : el('p', { className: 'apoio' }, 'Nenhuma estreia prevista.')]; };
   const dinheiro = (v) => 'US$ ' + (v >= 1e9 ? (v / 1e9).toFixed(2).replace('.', ',') + ' bi' : Math.round(v / 1e6) + ' mi');
   const ano = String(new Date().getFullYear()), topo = (b.dados.anos[ano] || []).slice(0, 5);
-  return [...semanaDe('Estreias desta semana', 0, 6), ...semanaDe('Na próxima semana', 7, 13),
+  return [...emCartaz(), ...semanaDe('Estreias desta semana', 0, 6), ...semanaDe('Na próxima semana', 7, 13),
     topo.length ? [el('h2', {}, 'Maiores bilheterias de ' + ano), topo.map((f, i) => el('p', { className: 'dolar' }, el('span', {}, (i + 1) + '. ' + f.t), el('span', { className: 'valor' }, dinheiro(f.r))))] : ''].flat();
 }
 
