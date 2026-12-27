@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '20', ATUALIZADA = '27/12/2026 às 16:21';
+const VERSAO = '21', ATUALIZADA = '27/12/2026 às 17:20';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -56,7 +56,7 @@ async function pedir(corpo, conexao) {
     throw new Error((c.quem || 'O Postador') + ' não reconheceu o app. Confira se o código novo foi publicado como Nova versão.');
   }
   if (j.erro === 'Pedido desconhecido.') j.erro = 'Essa função precisa do código novo do Postador. Cole, salve e publique como Nova versão.';
-  if (!j.ok) throw Object.assign(new Error(j.erro || 'Não deu certo.'), { senha: j.senha, painel: j.posts ? j : null });
+  if (!j.ok) throw Object.assign(new Error(j.erro || 'Não deu certo.'), { senha: j.senha, painel: j.posts ? j : null, repetido: j.repetido });
   return j;
 }
 const enviarPara = (c) => { const u = new URL(c); u.search = '?app=1'; return u.href; };
@@ -66,17 +66,19 @@ let ocupado = false;
 async function fazer(corpo, andamento) {
   if (ocupado) return null;
   ocupado = true; estado(andamento || 'Salvando…'); travarBotoes(true);
-  let r = null;
+  let r = null, repetido = null;
   try {
     r = await pedir(Object.assign({ pedido: novoPedido() }, corpo));
     if (r.posts) painel = r;
     if (r.aviso) avisar(r.aviso);
   } catch (err) {
     if (err.painel) painel = err.painel;
-    if (err.senha) senhaMudou(); else avisar(err.message, true);
+    if (err.senha) senhaMudou(); else if (err.repetido && !corpo.mesmo) repetido = err.repetido; else avisar(err.message, true);
   }
   if (painel) guardarResumo('p', doPainel());
   ocupado = false; estado(''); travarBotoes(false);
+  // O Postador achou outro post da mesma notícia: nada foi escrito, você decide (se o app travou no meio, não pergunta)
+  if (repetido && (cfg || exemplo) && await perguntar('Notícia repetida', String(repetido.texto || 'Essa notícia já virou post.') + ' Quer fazer outro mesmo assim?', 'Fazer outro')) return fazer(Object.assign({}, corpo, { mesmo: true }), andamento);
   return r;
 }
 function travarBotoes(sim) { document.querySelectorAll('#t-app .bt').forEach((b) => { b.disabled = sim; }); }
@@ -273,7 +275,7 @@ function botaoPost(id, texto, antes, depois, pronto) {
     if (viraram[id]) { abrirPosts('rascunhos'); return; }
     if (antes && !await antes()) return;
     const direto = pronto && painel && painel.versao >= 2;   // Postador novo guarda o texto pronto sem gastar o Gemini
-    const r = await fazer(direto ? { acao: 'pronto', texto: pronto } : { acao: 'ideia', texto }, direto ? 'Montando o post…' : 'Escrevendo o rascunho…');
+    const r = await fazer(direto ? { acao: 'pronto', texto: pronto, mesmo: true } : Object.assign({ acao: 'ideia', texto }, pronto ? { mesmo: true } : {}), direto ? 'Montando o post…' : 'Escrevendo o rascunho…');
     if (r && pronto) {
       // O Gemini pode esquecer a lista: o texto final é montado aqui, com os números exatos
       const novo = Math.max(...r.posts.map((p) => p.id));
