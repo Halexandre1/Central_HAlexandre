@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '19', ATUALIZADA = '27/12/2026 às 16:12';
+const VERSAO = '20', ATUALIZADA = '27/12/2026 às 16:21';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -618,8 +618,18 @@ function desenharPost() {
       }),
       botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))), el('div', { className: 'botoes' }, ...imagem, semImagem));
   } else {
+    // Aprovar em outra data: o Postador já aprova e agenda no mesmo pedido
+    const dia = el('input', { type: 'datetime-local', value: local(painel.horarios[0] || Date.now() + 864e5) });
+    const outra = el('div', { className: 'botoes', hidden: true }, el('label', { className: 'campo' }, el('span', {}, 'Dia e hora de sair'), dia),
+      botao('Confirmar esta data', 'principal', async () => {
+        const ms = new Date(dia.value).getTime(); if (!(ms > Date.now())) return avisar('Escolha uma data futura.');
+        const r = await comTexto({ acao: 'data', id: p.id, quando: ms }, 'Aprovando…'); if (r) { filtro = 'fila'; voltar(r); avisar('Aprovado: sai ' + quandoFoi(ms) + '.'); }
+      }));
+    const abreData = botao('Aprovar em outra data', 'neutro', () => { outra.hidden = !outra.hidden; abreData.setAttribute('aria-expanded', String(!outra.hidden)); });
+    abreData.setAttribute('aria-expanded', 'false');
     partes.push(el('div', { className: 'botoes' }, salvar,
       botao('Aprovar' + (painel.horarios[0] ? ' · sai ' + quandoFoi(painel.horarios[0]) : ''), 'principal', async () => { const r = await comTexto({ acao: 'aprovar', id: p.id }); if (r) { filtro = 'fila'; voltar(r); } }),
+      abreData, outra,
       botao('Pedir mudança', 'neutro', async () => {
         const t = await perguntar('O que mudar?', 'Em branco, o Gemini escreve outra versão do zero.' + (mudou() ? ' As suas mudanças no texto serão perdidas.' : ''), 'Refazer', 'Ex.: mais curto, sem lista');
         if (t !== null) { const r = await fazer({ acao: 'refazer', id: p.id, texto: t }, 'Reescrevendo…'); if (r) { editado = null; prompt = null; } ficar(r); }
@@ -977,7 +987,7 @@ async function apiExemplo(p) {
   if (['pronto', 'corrigir', 'editar'].includes(p.acao)) fazConta.posts.unshift({ id: Math.max(...fazConta.posts.map((x) => x.id)) + 1, texto: p.texto, status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false });
   if (p.acao === 'salvar') post.texto = p.texto;
   if (p.acao === 'aprovar') { post.status = 'Aprovado'; post.quando = Date.now() + 4 * 864e5; }
-  if (p.acao === 'data') post.quando = p.quando;
+  if (p.acao === 'data') { post.status = 'Aprovado'; post.quando = p.quando; }
   if (p.acao === 'tirar') post.status = 'Rascunho';
   if (p.acao === 'publicar') { post.status = 'Publicado'; post.obs = 'Publicado (exemplo)'; }
   if (p.acao === 'descartar') fazConta.posts.splice(fazConta.posts.indexOf(post), 1);
