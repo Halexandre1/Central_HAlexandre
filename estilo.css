@@ -59,6 +59,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 .noticia a{color:var(--texto);font-weight:600;text-decoration:none;display:block}
 .noticia p{margin:6px 0 0;color:#d2cfc7}
 .noticia div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;min-height:44px}
+.noticia div .bt{flex:none;padding-right:0;font-size:15px}
+.noticia .cinemas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 6px}
+.noticia .cinemas[hidden]{display:none}
+.noticia .cinemas a{display:flex;align-items:center;justify-content:center;border:1px solid var(--linha);border-radius:10px;padding:10px 6px;text-align:center;font-size:14px;line-height:1.3}
 .noticia small{color:var(--apoio);font-size:14px}
 
 .filtros{display:grid;gap:12px}

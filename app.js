@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '15', ATUALIZADA = '26/12/2026 às 16:49';
+const VERSAO = '16', ATUALIZADA = '27/12/2026 às 11:51';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -377,14 +377,25 @@ function verTop() {
       botaoPost('top:' + d.atualizado, ideia, antes, depois, pronto))].flat();
 }
 
+/* Só links: a compra acontece no Ingresso.com e a Central não vê login nem cartão. */
+const CINEMAS = [
+  ['Cineflix Aparecida', 'https://www.ingresso.com/cinema/cineflix-aparecida-de-goiania?city=aparecida-de-goiania'],
+  ['Cinemark Flamboyant', 'https://www.ingresso.com/cinema/cinemark-flamboyant-goiania?city=goiania'],
+];
+function ingresso(titulo) {
+  const opcoes = el('p', { className: 'cinemas', hidden: true }, CINEMAS.map(([nome, href]) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, nome)));
+  const b = el('button', { type: 'button', className: 'bt texto', aria: { expanded: 'false', label: 'Comprar ingresso para ' + titulo } }, 'Comprar ingresso');
+  b.onclick = () => { opcoes.hidden = !opcoes.hidden; b.setAttribute('aria-expanded', String(!opcoes.hidden)); };
+  return [b, opcoes];
+}
 function verCinema() {
   const e = doSite('estreias'), b = doSite('bilheteria');
   if (!e.dados || !b.dados) return espera(e.erro ? e : b.erro ? b : {}, ['estreias', 'bilheteria']);
   const iso = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   const seg = new Date(); seg.setHours(12, 0, 0, 0); seg.setDate(seg.getDate() - (seg.getDay() + 6) % 7);
   const dia = (n) => { const d = new Date(seg); d.setDate(d.getDate() + n); return iso(d); };
-  const filme = (f) => el('article', { className: 'noticia' }, el('a', { href: /^tt\d+$/.test(f.imdb) ? 'https://www.imdb.com/title/' + f.imdb + '/' : 'https://www.imdb.com/find/?q=' + encodeURIComponent(f.titulo), target: '_blank', rel: 'noopener noreferrer' }, f.titulo),
-    el('p', { className: 'simples' }, [diaMes(f.estreia).slice(0, 5), f.generos].filter(Boolean).join(' · ')));
+  const filme = (f) => { const [comprar, opcoes] = ingresso(f.titulo); return el('article', { className: 'noticia' }, el('a', { href: /^tt\d+$/.test(f.imdb) ? 'https://www.imdb.com/title/' + f.imdb + '/' : 'https://www.imdb.com/find/?q=' + encodeURIComponent(f.titulo), target: '_blank', rel: 'noopener noreferrer' }, f.titulo),
+    el('div', {}, el('small', {}, [diaMes(f.estreia).slice(0, 5), f.generos].filter(Boolean).join(' · ')), comprar), opcoes); };
   const semanaDe = (t, i, f) => { const v = e.dados.filmes.filter((x) => x.estreia >= dia(i) && x.estreia <= dia(f)).sort((x, y) => x.estreia < y.estreia ? -1 : x.estreia > y.estreia ? 1 : y.popularidade - x.popularidade).slice(0, 12);
     return [el('h2', {}, t), v.length ? v.map(filme) : el('p', { className: 'apoio' }, 'Nenhuma estreia prevista.')]; };
   const dinheiro = (v) => 'US$ ' + (v >= 1e9 ? (v / 1e9).toFixed(2).replace('.', ',') + ' bi' : Math.round(v / 1e6) + ' mi');
