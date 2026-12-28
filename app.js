@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '21', ATUALIZADA = '27/12/2026 às 17:20';
+const VERSAO = '22', ATUALIZADA = '28/12/2026 às 17:07';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -204,8 +204,8 @@ function desenharInicio() {
   $('i-alerta').className = 'alerta' + (bem ? ' bem' : !pede.length && !falhou.length ? ' neutra' : '');
   $('i-alerta').replaceChildren(el('b', {}, pede.length ? 'Precisa de você' : bem ? 'Tudo em dia' : falhou.length ? 'Não consegui conferir tudo' : 'Conferindo…'), ...pede,
     falhou.length ? el('p', { className: 'falhou' }, 'Sem resposta agora: ' + falhou.join(' e ') + '. Toque em Atualizar.') : '');
-  const normas = doSite('normas'), bil = doSite('bilheteria'), est = doSite('estreias'), car = doSite('cartaz'), vazio = (l) => l.erro ? NAO_LEU : 'Carregando…';
-  const atos = normas.dados ? normas.dados.atos : [], ultimo = atos.reduce((m, a) => a.data > m ? a.data : m, ''), dolar = bil.dados && bil.dados.dolar;
+  const normas = doSite('normas'), est = doSite('estreias'), car = doSite('cartaz'), vazio = (l) => l.erro ? NAO_LEU : 'Carregando…';
+  const atos = normas.dados ? normas.dados.atos : [], ultimo = atos.reduce((m, a) => a.data > m ? a.data : m, ''), dolar = cotacao();
   const passando = car.dados ? listaCartaz(car.dados) : [], prox = est.dados ? est.dados.filmes.filter((f) => f.estreia >= hojeIso()).sort((a, b) => a.estreia < b.estreia ? -1 : a.estreia > b.estreia ? 1 : b.popularidade - a.popularidade)[0] : null;
   const k = salvo.k && new Date(salvo.k.q).toDateString() === new Date().toDateString() ? salvo.k.n : 0;
   const noticias = clip && clip.itens ? [clip.itens.length ? quantos(clip.itens.length, 'notícia', 'notícias') : 'Nenhuma notícia relevante', clip.itens.length ? clip.itens[0].titulo : ''] : k ? [quantos(k, 'notícia', 'notícias')] : [!clip ? 'Carregando…' : clips.erro24 ? NAO_LEU : 'Ainda não foi feito hoje'];
@@ -219,7 +219,7 @@ function desenharInicio() {
     resumo('Robôs', [!P ? semPainel : !P.vigia ? 'Ainda não conferidos' : P.ruins ? quantos(P.ruins, 'precisa', 'precisam') + ' de atenção' : parado ? 'Conferência atrasada' : 'Todos funcionando'], () => abrir('robos')));
 }
 $('b-voltar').onclick = () => abrir('inicio');
-$('i-atualizar').onclick = () => { ['normas', 'bilheteria', 'estreias', 'cartaz'].forEach(lerSite); if (casaLigada()) lerCasa(); if (!buscando && !(clips[24] && clips[24].itens)) { delete clips[24]; } carregar(); desenharInicio(); };
+$('i-atualizar').onclick = () => { ['normas', 'bilheteria', 'estreias', 'cartaz', 'ptax'].forEach(lerSite); if (casaLigada()) lerCasa(); if (!buscando && !(clips[24] && clips[24].itens)) { delete clips[24]; } carregar(); desenharInicio(); };
 
 /* ---------- Cartão do CRC ---------- */
 function semana() { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -293,7 +293,8 @@ const noticia = (i) => cartao(i.titulo, i.link, i.resumo, i.fonte, botaoPost(i.i
 /* ---------- Alertas ----------
    Lê os mesmos arquivos públicos que o robô do Telegram usa, nos sites do próprio autor.
    Não usa senha, e nada do que está no app é enviado para lá. */
-const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', ranking: '/Radar_IA/ranking.json', estreias: '/Estreias_Cinema/estreias.json', cartaz: '/Estreias_Cinema/em_cartaz.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json' };
+const SITES = { normas: '/herbert-lemos/dados/legislacao.json', ia: '/Radar_IA/novidades.json', ranking: '/Radar_IA/ranking.json', estreias: '/Estreias_Cinema/estreias.json', cartaz: '/Estreias_Cinema/em_cartaz.json', bilheteria: '/Estreias_Cinema/bilheteria_resumo.json',
+  ptax: 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/1?formato=json' };
 const ASSUNTOS = {
   'Reforma tributária': /\bcbs\b|\bibs\b|reforma tributaria|impostos? seletivo|bens e servicos/,
   'ISS': /\biss(qn)?\b|impostos? sobre servicos/,
@@ -319,7 +320,7 @@ async function lerSite(nome) {
   const antes = lidos[nome] && lidos[nome].dados;
   lidos[nome] = { lendo: true, dados: antes };
   try {
-    const r = await fetch(SITES[nome], { credentials: 'omit', signal: AbortSignal.timeout(25000) });
+    const r = await fetch(SITES[nome], { credentials: 'omit', signal: AbortSignal.timeout(nome === 'ptax' ? 8000 : 25000) });
     if (!r.ok) throw new Error();
     lidos[nome] = { quando: Date.now(), dados: await r.json() };
     if (nome === 'normas') lidos.normas.dados.atos.forEach((a) => { a.busca = semAcento([a.titulo, a.resumo, a.trecho, a.tipo, a.orgao].join(' ')); });
@@ -337,7 +338,7 @@ const espera = (l, nomes) => l.erro
   : [el('p', { className: 'vazio', role: 'status' }, 'Carregando…')];
 
 /* Atualizar: lê de novo os arquivos que o robô já publicou. Não pede busca nova aos órgãos e não usa IA. */
-const ARQUIVOS_DE = { normas: ['normas', 'bilheteria'], ia: ['ia', 'ranking'], cinema: ['cartaz', 'estreias', 'bilheteria'] };
+const ARQUIVOS_DE = { normas: ['normas', 'bilheteria', 'ptax'], ia: ['ia', 'ranking'], cinema: ['cartaz', 'estreias', 'bilheteria'] };
 function dataDaLista() {
   const d = (n) => lidos[n] && lidos[n].dados, n = d('normas'), i = d('ia'), c = d('estreias');
   if (tipo === 'normas') return n ? String(n.atualizado_em || '') : '';
@@ -346,12 +347,12 @@ function dataDaLista() {
   return q && !isNaN(q) ? diaMes(q.getFullYear() + '-' + p2(q.getMonth() + 1) + '-' + p2(q.getDate())) + ' ' + p2(q.getHours()) + ':' + p2(q.getMinutes()) : '';
 }
 $('l-atualizar').onclick = async () => {
-  const nomes = ARQUIVOS_DE[tipo], b = $('l-atualizar'), antes = dataDaLista();
+  const nomes = ARQUIVOS_DE[tipo], b = $('l-atualizar'), marca = () => { const c = tipo === 'normas' && cotacao(); return dataDaLista() + (c ? ' ' + c.data + c.valor : ''); }, antes = marca();
   b.disabled = true; b.textContent = 'Lendo…';
   await Promise.all(nomes.map(lerSite));
   b.disabled = false; b.textContent = 'Atualizar';
-  if (!navigator.onLine || nomes.some((n) => lidos[n].erro)) avisar('Não consegui ler agora. Confira a internet.');
-  else avisar(antes && antes === dataDaLista() ? 'Você já está com a última lista.' : 'Lista atualizada.');
+  if (!navigator.onLine || nomes.some((n) => n !== 'ptax' && lidos[n].erro)) avisar('Não consegui ler agora. Confira a internet.');
+  else avisar(antes && antes === marca() ? 'Você já está com a última lista.' : 'Lista atualizada.');
 };
 
 function desenharAlertas() {
@@ -364,9 +365,16 @@ function desenharAlertas() {
   $('l-quando').textContent = quando ? 'Lista de ' + quando : '';
 }
 
+/** Cotação mais nova entre o Banco Central (lido na hora) e a que o robô guardou. Se um falhar, vale o outro. */
+function cotacao() {
+  const b = doSite('bilheteria'), p = doSite('ptax'), robo = b.dados && b.dados.dolar && b.dados.dolar.valor ? b.dados.dolar : null;
+  const u = p.dados && Array.isArray(p.dados) ? p.dados[p.dados.length - 1] : null, m = u && /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(u.data), v = u && Number(u.valor);
+  const bc = m && v > 0.5 && v < 100 ? { valor: v, data: m[3] + '-' + m[2] + '-' + m[1], fonte: 'Banco Central' } : null;
+  return bc && (!robo || bc.data >= String(robo.data)) ? bc : robo;
+}
 function dolarDoDia() {
-  const b = doSite('bilheteria'), d = b.dados && b.dados.dolar;
-  return d && d.valor ? el('p', { className: 'dolar' }, el('span', {}, 'Dólar R$ ' + Number(d.valor).toFixed(4).replace('.', ',')), el('small', {}, 'Banco Central, ' + diaMes(d.data))) : '';
+  const d = cotacao();
+  return d ? el('p', { className: 'dolar' }, el('span', {}, 'Dólar R$ ' + Number(d.valor).toFixed(4).replace('.', ',')), el('small', {}, String(d.fonte || 'Banco Central').replace(' (PTAX)', '') + ', ' + diaMes(d.data))) : '';
 }
 function verNormas() {
   const cota = dolarDoDia();
