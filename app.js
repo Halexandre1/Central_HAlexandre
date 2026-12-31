@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '22', ATUALIZADA = '28/12/2026 às 17:07';
+const VERSAO = '23', ATUALIZADA = '31/12/2026 às 18:17';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -496,7 +496,7 @@ function desenharPosts() {
   if (!painel) { $('p-corpo').replaceChildren(el('p', { className: 'vazio' }, 'Carregando…')); return; }
   const lista = doGrupo(filtro).sort((a, b) => filtro === 'fila' ? a.quando - b.quando : b.id - a.id);
   $('p-corpo').replaceChildren(...(lista.length ? lista.map((p) => el('button', { type: 'button', className: 'linha', onclick: () => { aberto = p.id; abrir('post'); } },
-    el('small', {}, ['Post ' + p.id, p.status === 'Aprovado' ? 'sai ' + quandoFoi(p.quando) : '', p.imagem ? 'com imagem' : '', p.status === 'Erro' ? 'não saiu' : ''].filter(Boolean).join(' · ')),
+    el('small', {}, ['Post ' + p.id, p.status === 'Aprovado' ? 'sai ' + quandoFoi(p.quando) : '', p.imagem ? 'com imagem' : '', p.status === 'Erro' ? 'não saiu' : '', seloIg(p)].filter(Boolean).join(' · ')),
     el('span', {}, p.texto))) : [el('p', { className: 'vazio' }, VAZIO[filtro])]));
 }
 let colado = '';       // o que você escreveu em Nova ideia: não se perde se algo falhar
@@ -536,25 +536,88 @@ let editado = null;    // texto mudado e ainda não salvo
 const mudou = () => { const t = $('d-texto'), p = painel && painel.posts.find((x) => x.id === aberto); return vista === 'post' && t && p && t.value !== p.texto; };
 async function podeSair() {
   if (ocupado) { avisar('Espere terminar.'); return false; }
-  if (mudou() && !await perguntar('Sair sem salvar?', 'O texto que você mudou será perdido.', 'Sair')) return false;
-  gerada = null; editado = null;
+  if ((mudou() || mudouIg()) && !await perguntar('Sair sem salvar?', 'O texto que você mudou será perdido.', 'Sair')) return false;
+  gerada = null; editado = null; ig = null;
   return true;
 }
 $('d-voltar').onclick = async () => { if (await podeSair()) abrir('posts'); };
+
+/* ---------- Instagram: a segunda saída do mesmo post. Só aparece se o robô disser que está ligado. ---------- */
+let ig = null;         // legenda aberta: { id, texto }
+const LIMITE_IG = 2200;
+const comInstagram = () => !!painel && painel.instagramLigado === true;
+const seloIg = (p) => comInstagram() ? { Publicado: '📸 No Instagram', Junto: '📅 Instagram junto', Erro: '⚠️ Instagram com erro' }[p.instagram] || '' : '';
+const mudouIg = () => { const p = ig && painel && painel.posts.find((x) => x.id === ig.id); return vista === 'post' && !!p && ig.id === aberto && ig.texto !== (p.igLegenda || ''); };
+function blocoInstagram(p, comTexto) {
+  if (!comInstagram() || !['Aprovado', 'Publicado'].includes(p.status) || p.instagram === 'Publicado') return [];
+  const titulo = el('h2', {}, 'Instagram');
+  if (!p.imagem) return [titulo, el('p', { className: 'apoio' }, 'O Instagram exige imagem, e este post não tem.' + (p.status === 'Aprovado' ? ' Coloque uma em Imagem, aqui em cima.' : ''))];
+  const botao = (t, classe, acao) => el('button', { type: 'button', className: 'bt ' + classe, onclick: acao }, t);
+  // Pede a legenda ao robô e mostra; se ele não a guardou, ela é salva antes de sair
+  const buscar = async (acao, andamento) => {
+    const r = await comTexto({ acao, id: p.id }, andamento);
+    if (!r) return;
+    if (!r.legenda) { avisar('O robô não devolveu a legenda. Tente de novo.', true); return; }
+    ig = { id: p.id, texto: String(r.legenda) }; desenharPost(); $('d-ig').scrollIntoView({ block: 'center' });
+  };
+  if (!ig || ig.id !== p.id) {
+    return [titulo, botao('📸 Instagram', 'neutro largo', () => {
+      if (!p.igLegenda) return buscar('iglegenda', 'Escrevendo a legenda…');
+      ig = { id: p.id, texto: p.igLegenda }; desenharPost(); $('d-ig').scrollIntoView({ block: 'center' });
+    })];
+  }
+  const caixa = el('textarea', { id: 'd-ig', rows: 9, value: ig.texto, aria: { label: 'Legenda do Instagram' } }), conta = el('span');
+  const salvar = botao('Salvar legenda', 'neutro', async () => { if (await guardar()) desenharPost(); });
+  const contar = () => { conta.textContent = caixa.value.length + ' de ' + LIMITE_IG; conta.className = caixa.value.length > LIMITE_IG ? 'ruim' : ''; salvar.hidden = !mudouIg(); };
+  caixa.oninput = () => { ig = { id: p.id, texto: caixa.value }; contar(); }; contar();
+  // Nada sai com legenda vazia, longa demais ou diferente da que está na tela
+  const guardar = async () => {
+    if (!caixa.value.trim()) { avisar('Escreva a legenda primeiro.'); return false; }
+    if (caixa.value.length > LIMITE_IG) { avisar('O Instagram aceita até 2.200 caracteres. A legenda tem ' + caixa.value.length + '.', true); return false; }
+    if (!mudouIg()) return true;
+    const r = await fazer({ acao: 'igsalvar', id: p.id, texto: caixa.value }, 'Salvando a legenda…');
+    if (!r) return false;
+    const novo = painel.posts.find((x) => x.id === p.id);
+    ig = { id: p.id, texto: novo && novo.igLegenda ? novo.igLegenda : caixa.value };
+    return true;
+  };
+  const trocar = async (acao, andamento) => { if (!mudouIg() || await perguntar('Trocar a legenda?', 'O que você mudou nela será perdido.', 'Trocar')) buscar(acao, andamento); };
+  const erro = p.instagram === 'Erro', junto = p.instagram === 'Junto';
+  return [titulo, caixa, el('p', { className: 'conta' }, conta), el('div', { className: 'botoes' }, salvar,
+    botao('Publicar no Instagram agora', 'principal', async () => {
+      if (!await perguntar('Publicar agora no Instagram?', (erro ? 'A última tentativa deu erro. Antes, veja no Instagram se o post não saiu. ' : '') + 'O post ' + p.id + ' vai para o seu Instagram na hora, com a imagem e esta legenda.', 'Publicar')) return;
+      if (!await guardar()) return;
+      const r = await fazer({ acao: 'igpublicar', id: p.id }, 'Publicando no Instagram. Pode levar um minuto…');
+      if (!r) { if (painel) { await carregar(); if (vista === 'post') desenharPost(); } return; }   // sem resposta: confere a situação antes de deixar repetir
+      if (!r.posts) await carregar();
+      const novo = painel && painel.posts.find((x) => x.id === p.id);
+      if (novo && novo.instagram === 'Publicado') { ig = null; avisar('Publicado no Instagram.'); } else avisar(novo && novo.instagram === 'Erro' ? 'O Instagram deu erro. Veja no Instagram se o post saiu antes de repetir.' : 'O robô ainda não confirmou. Atualize antes de repetir.', true);
+      desenharPost();
+    }),
+    p.status === 'Aprovado' && !junto ? botao('Junto com o LinkedIn', 'neutro', async () => {
+      if (!await guardar()) return;
+      const r = await fazer({ acao: 'igjunto', id: p.id }, 'Marcando…');
+      if (r) { ig = null; desenharPost(); avisar('Marcado: sai no Instagram junto com o LinkedIn.'); } else if (painel) desenharPost();
+    }) : '',
+    el('div', { className: 'dupla' }, botao('Outra legenda', 'neutro', () => trocar('iglegenda', 'Escrevendo outra legenda…')), botao('Usar texto do LinkedIn', 'neutro', () => trocar('igtexto', 'Copiando o texto do LinkedIn…'))),
+    botao('Fechar', 'texto', async () => { if (!mudouIg() || await perguntar('Fechar sem salvar?', 'O que você mudou na legenda será perdido.', 'Fechar')) { ig = null; desenharPost(); } }))];
+}
 
 function desenharPost() {
   const p = painel && painel.posts.find((x) => x.id === aberto);
   if (!p) { abrir('posts'); return; }
   const corpo = $('d-corpo'), botao = (t, classe, acao) => el('button', { type: 'button', className: 'bt ' + classe, onclick: acao }, t);
-  const voltar = (r) => { if (!r) return; imagens = {}; gerada = null; editado = null; abrir('posts'); };
+  const voltar = (r) => { if (!r) return; imagens = {}; gerada = null; editado = null; ig = null; abrir('posts'); };
   const ficar = (r) => { if (r) desenharPost(); };
   const partes = [];
   $('d-titulo').textContent = 'Post ' + p.id;
+  const selo = seloIg(p);
+  if (selo) partes.push(el('p', { className: 'selo' }, p.instagram === 'Publicado' && /^https:\/\/(www\.)?instagram\.com\//.test(p.igLink) ? el('a', { href: p.igLink, target: '_blank', rel: 'noopener noreferrer' }, selo) : selo));
 
   if (p.status === 'Publicado') {
     partes.push(el('p', { className: 'apoio' }, p.obs), el('p', { className: 'lido' }, p.texto));
     if (/^https:/.test(p.link)) partes.push(el('a', { href: p.link, target: '_blank', rel: 'noopener' }, 'Abrir no LinkedIn'));
-    corpo.replaceChildren(...partes); return;
+    corpo.replaceChildren(...partes, ...blocoInstagram(p, fazer)); return;
   }
   if (p.status === 'Erro') partes.push(el('p', { className: 'erro' }, 'Não consegui confirmar a publicação. Veja no LinkedIn se ele saiu antes de aprovar de novo. ' + p.obs));
   if (p.status === 'Aprovado') partes.push(el('p', { className: 'apoio' }, 'Na fila: sai ' + quandoFoi(p.quando)));
@@ -621,12 +684,12 @@ function desenharPost() {
       el('label', { className: 'campo' }, el('span', {}, 'Dia e hora de sair'), quando),
       botao('Mudar data', 'neutro', async () => { const ms = new Date(quando.value).getTime(); if (!(ms > Date.now())) return avisar('Escolha uma data futura.'); ficar(await comTexto({ acao: 'data', id: p.id, quando: ms })); }),
       botao('Publicar agora', 'principal', async () => {
-        if (await perguntar('Publicar agora no LinkedIn?', 'O post ' + p.id + ' vai para o seu perfil na hora' + (p.imagem ? ', com a imagem.' : ', sem imagem.'), 'Publicar')) {
+        if (await perguntar('Publicar agora no LinkedIn?', 'O post ' + p.id + ' vai para o seu perfil na hora' + (p.imagem ? ', com a imagem.' : ', sem imagem.') + (comInstagram() && p.instagram === 'Junto' ? ' Ele também está marcado para sair no Instagram.' : ''), 'Publicar')) {
           const r = await comTexto({ acao: 'publicar', id: p.id }, 'Publicando…');
           if (r) { filtro = 'publicados'; voltar(r); } else if (painel) abrir('posts');
         }
       }),
-      botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))), el('div', { className: 'botoes' }, ...imagem, semImagem));
+      botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))), el('div', { className: 'botoes' }, ...imagem, semImagem), ...blocoInstagram(p, comTexto));
   } else {
     // Aprovar em outra data: o Postador já aprova e agenda no mesmo pedido
     const dia = el('input', { type: 'datetime-local', value: local(painel.horarios[0] || Date.now() + 864e5) });
@@ -988,7 +1051,7 @@ async function apiExemplo(p) {
   if (p.acao === 'casa') return casaExemplo();
   if (['leitura', 'conta', 'bandeira', 'desfazer'].includes(p.acao)) return Object.assign(casaExemplo(), { aviso: 'Anotado (exemplo, nada foi guardado).' });
   const post = fazConta.posts.find((x) => x.id === p.id);
-  const base = () => ({ ok: true, versao: 2, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
+  const base = () => ({ ok: true, versao: 2, instagramLigado: true, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
     vigia: { quando: Date.now(), itens: [{ nome: 'Postador', ok: true, detalhe: 'Funcionando' }, { nome: 'Robô de Notícias', ok: true, detalhe: 'Funcionando, com 5 fontes' }, { nome: 'Rotina de exemplo', ok: false, detalhe: 'Não roda há 3 dias.' }, { nome: 'Backup', ok: null, detalhe: 'O primeiro sai no domingo.' }] } });
   if (p.acao === 'clipping') return p.so && p.horas === 168 ? { ok: true, itens: null } : { ok: true, quando: Date.now(), erros: [], assuntos: [], itens: [
     { id: 'a', assunto: 'Reforma tributária', titulo: 'Título de exemplo sobre a reforma tributária', resumo: 'O que mudou, em uma linha. Quem é afetado, em outra.', fonte: 'Fonte de exemplo', link: 'https://example.com/' },
@@ -1000,6 +1063,10 @@ async function apiExemplo(p) {
   if (p.acao === 'data') { post.status = 'Aprovado'; post.quando = p.quando; }
   if (p.acao === 'tirar') post.status = 'Rascunho';
   if (p.acao === 'publicar') { post.status = 'Publicado'; post.obs = 'Publicado (exemplo)'; }
+  if (p.acao === 'iglegenda' || p.acao === 'igtexto') { post.igLegenda = p.acao === 'igtexto' ? post.texto : 'Legenda de exemplo para o Instagram.\n\n#exemplo'; return Object.assign(base(), { legenda: post.igLegenda }); }
+  if (p.acao === 'igsalvar') post.igLegenda = p.texto;
+  if (p.acao === 'igjunto') post.instagram = 'Junto';
+  if (p.acao === 'igpublicar') post.instagram = 'Publicado';
   if (p.acao === 'descartar') fazConta.posts.splice(fazConta.posts.indexOf(post), 1);
   if (p.acao === 'enviarimagem') post.imagem = false;
   if (p.acao === 'prompt') return Object.assign(base(), { prompt: 'Prompt de exemplo: ilustração quadrada, fundo grafite, título curto no topo.' });

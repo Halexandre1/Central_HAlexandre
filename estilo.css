@@ -85,6 +85,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ouro)}
 a.bt{display:grid;place-items:center;text-decoration:none}
 #d-corpo img{display:block;width:100%;border-radius:12px;margin-top:12px}
 .conta{display:flex;justify-content:space-between;font-size:14px;color:var(--apoio);margin:6px 0 0}
+.selo{margin:0 0 10px;font-size:15px;font-weight:600}
 .lido{white-space:pre-wrap;overflow-wrap:anywhere}
 .botoes{display:grid;gap:12px;margin-top:20px}
 
