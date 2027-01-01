@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '26', ATUALIZADA = '01/01/2027 às 16:09';
+const VERSAO = '27', ATUALIZADA = '01/01/2027 às 16:32';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -738,20 +738,25 @@ function desenharPost() {
   $('d-arquivo').onchange = async () => {
     const arq = $('d-arquivo').files[0];
     if (!arq) return;
-    let dados;
-    try { dados = await encolher(arq, vaiIg); } catch (e) { return avisar('Não consegui abrir essa imagem. Tente JPG ou PNG.', true); }
-    const r = await comTexto({ acao: 'enviarimagem', id: p.id, imagem: dados }, 'Enviando a imagem…');
-    if (r) { imagens[p.id] = dados; gerada = null; prompt = null; desenharPost(); }
+    await mandarArte(arq, assinaArte());
   };
+  const mandarArte = async (arq, assinar) => {
+    let dados;
+    try { dados = await encolher(arq, vaiIg, assinar); } catch (e) { return avisar(e.assinatura ? 'Não consegui colocar o seu logo. Confira a internet e tente de novo.' : 'Não consegui abrir essa imagem. Tente JPG ou PNG.', true); }
+    const r = await comTexto({ acao: 'enviarimagem', id: p.id, imagem: dados }, 'Enviando a imagem…');
+    if (r) { imagens[p.id] = dados; original = { id: p.id, arq, assinada: assinar }; gerada = null; prompt = null; desenharPost(); }
+  };
+  const trocarAssinatura = assinaArte() && p.imagem && !gerada && original && original.id === p.id
+    ? botao(original.assinada ? 'Tirar o meu logo' : 'Pôr o meu logo', 'texto', () => mandarArte(original.arq, !original.assinada)) : '';
   const bloco = el('div');
   if (prompt && prompt.id === p.id) {
     const caixa = el('textarea', { id: 'd-prompt', rows: 8, readOnly: true, value: prompt.texto, aria: { label: 'Prompt da imagem' } });
-    bloco.append(caixa, el('p', { className: 'apoio' }, 'Cole no Gemini com o seu emblema anexado. Depois toque em Enviar imagem pronta.'),
+    bloco.append(caixa, el('p', { className: 'apoio' }, assinaArte() ? 'Cole no Gemini, sem anexar nada. Depois toque em Enviar imagem pronta: o app coloca o seu logo no rodapé.' : 'Cole no Gemini com o seu emblema anexado. Depois toque em Enviar imagem pronta.'),
       el('div', { className: 'dupla largo' },
         botao('Copiar', 'principal', async () => { try { await navigator.clipboard.writeText(prompt.texto); avisar('Prompt copiado.'); } catch (e) { caixa.focus(); caixa.select(); avisar('Toque em Copiar no menu que apareceu.'); } }),
         el('a', { className: 'bt neutro', href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Abrir o Gemini')));
   }
-  const imagem = [el('h2', {}, 'Imagem'), vaiIg && !p.imagem ? el('p', { className: 'apoio' }, 'O Instagram exige imagem. Crie o prompt, gere no Gemini e envie a arte aqui.') : '', el('div', { className: 'dupla' }, vaiIg ? [pedirPrompt, gerar] : [gerar, pedirPrompt]), bloco, enviar];
+  const imagem = [el('h2', {}, 'Imagem'), vaiIg && !p.imagem ? el('p', { className: 'apoio' }, 'O Instagram exige imagem. Crie o prompt, gere no Gemini e envie a arte aqui.') : '', el('div', { className: 'dupla' }, vaiIg ? [pedirPrompt, gerar] : [gerar, pedirPrompt]), bloco, enviar, trocarAssinatura];
   const descartar = botao('Descartar', 'texto perigo', async () => { if (await perguntar('Descartar o post ' + p.id + '?', 'Ele sai do app e do Telegram, mas continua na planilha.', 'Descartar')) voltar(await fazer({ acao: 'descartar', id: p.id })); });
   const semImagem = p.imagem && !gerada ? botao('Tirar a imagem', 'texto', async () => { const r = await fazer({ acao: 'semimagem', id: p.id }); delete imagens[p.id]; ficar(r); }) : '';
 
@@ -791,7 +796,23 @@ function desenharPost() {
 }
 /** Deixa a arte em JPG com até 1600 pixels: leve para enviar e nítida.
     Para o Instagram, completa com preto o que faltar para caber na proporção aceita (de 4:5 a 1,91:1), sem cortar nada. */
-async function encolher(arq, paraIg) {
+const assinaArte = () => !!painel && painel.versao >= 6;   // o Postador antigo ainda pede o emblema dentro da arte
+let original = null;   // última imagem enviada, só na memória, para tirar ou pôr o logo sem escolher de novo
+async function assinarRodape(c, w, h) {
+  const logo = new Image(); logo.src = 'logo-assinatura.png';
+  try { await logo.decode(); } catch (e) { throw Object.assign(new Error('logo'), { assinatura: true }); }
+  const m = Math.min(w, h), faixa = Math.round(m * 0.1), some = Math.round(m * 0.07);
+  const g = c.createLinearGradient(0, h - faixa - some, 0, h);
+  g.addColorStop(0, 'rgba(8,11,15,0)'); g.addColorStop(some / (faixa + some), 'rgba(8,11,15,.94)'); g.addColorStop(1, 'rgba(8,11,15,.97)');
+  c.fillStyle = g; c.fillRect(0, h - faixa - some, w, faixa + some);
+  const alt = m * 0.072, larg = alt * logo.naturalWidth / logo.naturalHeight, vao = m * 0.016;
+  c.font = '600 ' + Math.round(m * 0.032) + 'px -apple-system, system-ui, "Segoe UI", sans-serif';
+  c.textBaseline = 'middle'; c.fillStyle = '#eef4f6';
+  const x = (w - larg - vao - c.measureText('HAlexandre').width) / 2, y = h - faixa / 2;
+  c.drawImage(logo, x, y - alt / 2, larg, alt);
+  c.fillText('HAlexandre', x + larg + vao, y);
+}
+async function encolher(arq, paraIg, assinar) {
   const foto = await createImageBitmap(arq);
   const k = Math.min(1, 1600 / Math.max(foto.width, foto.height));
   const w = Math.round(foto.width * k), h = Math.round(foto.height * k);
@@ -799,6 +820,7 @@ async function encolher(arq, paraIg) {
   const c = tela.getContext('2d');
   c.fillStyle = '#000'; c.fillRect(0, 0, tela.width, tela.height);
   c.drawImage(foto, Math.round((tela.width - w) / 2), Math.round((tela.height - h) / 2), w, h);
+  if (assinar) await assinarRodape(c, tela.width, tela.height);
   return tela.toDataURL('image/jpeg', 0.9);
 }
 const local = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
@@ -1136,7 +1158,7 @@ async function apiExemplo(p) {
     resultado: 'No que deu, com os limites.', comando: 'Você é meu professor de [matéria]. Faça uma pergunta por vez e espere minha resposta.', tempo: '10 minutos', custo: 'Grátis' })) };
   if (['leitura', 'conta', 'bandeira', 'desfazer'].includes(p.acao)) return Object.assign(casaExemplo(), { aviso: 'Anotado (exemplo, nada foi guardado).' });
   const post = fazConta.posts.find((x) => x.id === p.id);
-  const base = () => ({ ok: true, versao: 5, instagramLigado: true, horariosInstagram: [Date.now() + 864e5], posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
+  const base = () => ({ ok: true, versao: 6, instagramLigado: true, horariosInstagram: [Date.now() + 864e5], posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
     vigia: { quando: Date.now(), itens: [{ nome: 'Postador', ok: true, detalhe: 'Funcionando' }, { nome: 'Robô de Notícias', ok: true, detalhe: 'Funcionando, com 5 fontes' }, { nome: 'Rotina de exemplo', ok: false, detalhe: 'Não roda há 3 dias.' }, { nome: 'Backup', ok: null, detalhe: 'O primeiro sai no domingo.' }] } });
   if (p.acao === 'clipping') return p.so && p.horas === 168 ? { ok: true, itens: null } : { ok: true, quando: Date.now(), erros: [], assuntos: [], itens: [
     { id: 'a', assunto: 'Reforma tributária', titulo: 'Título de exemplo sobre a reforma tributária', resumo: 'O que mudou, em uma linha. Quem é afetado, em outra.', fonte: 'Fonte de exemplo', link: 'https://example.com/' },
@@ -1154,7 +1176,7 @@ async function apiExemplo(p) {
   if (p.acao === 'igjunto') post.instagram = 'Junto';
   if (p.acao === 'igpublicar') post.instagram = 'Publicado';
   if (p.acao === 'descartar') fazConta.posts.splice(fazConta.posts.indexOf(post), 1);
-  if (p.acao === 'enviarimagem') post.imagem = false;
+  if (p.acao === 'enviarimagem') post.imagem = true;
   if (p.acao === 'prompt') return Object.assign(base(), { prompt: 'Prompt de exemplo: ilustração quadrada, fundo grafite, título curto no topo.' });
   if (p.acao === 'gerar') throw new Error('Nos dados de exemplo não dá para gerar imagem.');
   return base();

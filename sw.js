@@ -1,8 +1,8 @@
 /* Central HAlexandre: guarda só a tela do app no aparelho.
    Com internet, usa sempre a versão mais nova; sem internet, a guardada.
    Os pedidos ao Google (script.google.com) e ao Banco Central não passam por aqui. */
-const CACHE = 'central-v26';
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'logo-marca.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'central-v27';
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'logo-marca.png', 'logo-assinatura.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
