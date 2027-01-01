@@ -182,3 +182,7 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .historia .comando{background:var(--campo);border-radius:10px;padding:12px;margin:8px 0;user-select:text;-webkit-user-select:text}
 .historia .simples{margin-top:12px}
 .noticia div .abre{padding-left:0}
+#v-post .seg{margin:4px 0 12px}
+#p-rede{margin-top:6px!important}
+#p-rede button{min-height:36px;font-size:14px}
+.bt-rede:disabled{opacity:.5}

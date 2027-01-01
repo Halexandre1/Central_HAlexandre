@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '24', ATUALIZADA = '01/01/2027 às 15:45';
+const VERSAO = '25', ATUALIZADA = '01/01/2027 às 15:58';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -543,7 +543,12 @@ const GRUPO = { rascunhos: ['Rascunho', 'Erro'], fila: ['Aprovado'], publicados:
 const VAZIO = { rascunhos: 'Nenhum rascunho esperando você.', fila: 'A fila está vazia. Aprove um rascunho para ele entrar aqui.', publicados: 'Nenhum post publicado ainda.' };
 const doGrupo = (g) => painel.posts.filter((p) => GRUPO[g].includes(p.status));
 ligarSeg('p-filtro', (v) => { filtro = v; desenharPosts(); });
-function abrirPosts(g) { filtro = g; abrir('posts'); }
+/* Cada post vai para uma rede. Postador antigo não manda o destino: tudo segue como LinkedIn. */
+let rede = '';
+const temDestino = () => comInstagram() && painel.versao >= 4;
+const soIg = (p) => temDestino() && p.destino === 'Instagram';
+ligarSeg('p-rede', (v) => { rede = v; desenharPosts(); });
+function abrirPosts(g) { filtro = g; rede = ''; abrir('posts'); }
 function desenharPosts() {
   $('p-filtro').querySelectorAll('button').forEach((b) => {
     const v = b.dataset.v;
@@ -551,9 +556,11 @@ function desenharPosts() {
     b.textContent = { rascunhos: 'Rascunhos', fila: 'Fila', publicados: 'Publicados' }[v] + (painel && v !== 'publicados' ? ' ' + doGrupo(v).length : '');
   });
   if (!painel) { $('p-corpo').replaceChildren(el('p', { className: 'vazio' }, 'Carregando…')); return; }
-  const lista = doGrupo(filtro).sort((a, b) => filtro === 'fila' ? a.quando - b.quando : b.id - a.id);
+  $('p-rede').hidden = !temDestino();
+  $('p-rede').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === rede)));
+  const lista = doGrupo(filtro).filter((p) => !rede || !temDestino() || (soIg(p) ? 'Instagram' : 'LinkedIn') === rede || (rede === 'Instagram' && !!p.instagram)).sort((a, b) => filtro === 'fila' ? a.quando - b.quando : b.id - a.id);
   $('p-corpo').replaceChildren(...(lista.length ? lista.map((p) => el('button', { type: 'button', className: 'linha', onclick: () => { aberto = p.id; abrir('post'); } },
-    el('small', {}, ['Post ' + p.id, p.status === 'Aprovado' ? 'sai ' + quandoFoi(p.quando) : '', p.imagem ? 'com imagem' : '', p.status === 'Erro' ? 'não saiu' : '', seloIg(p)].filter(Boolean).join(' · ')),
+    el('small', {}, ['Post ' + p.id, temDestino() ? (soIg(p) ? 'Instagram' : 'LinkedIn') : '', p.status === 'Aprovado' ? 'sai ' + quandoFoi(p.quando) : '', p.imagem ? 'com imagem' : '', p.status === 'Erro' ? 'não saiu' : '', soIg(p) ? '' : seloIg(p)].filter(Boolean).join(' · ')),
     el('span', {}, p.texto))) : [el('p', { className: 'vazio' }, VAZIO[filtro])]));
 }
 let colado = '';       // o que você escreveu em Nova ideia: não se perde se algo falhar
@@ -606,7 +613,7 @@ const comInstagram = () => !!painel && painel.instagramLigado === true;
 const seloIg = (p) => comInstagram() ? { Publicado: '📸 No Instagram', Junto: '📅 Instagram junto', Erro: '⚠️ Instagram com erro' }[p.instagram] || '' : '';
 const mudouIg = () => { const p = ig && painel && painel.posts.find((x) => x.id === ig.id); return vista === 'post' && !!p && ig.id === aberto && ig.texto !== (p.igLegenda || ''); };
 function blocoInstagram(p, comTexto) {
-  if (!comInstagram() || !['Aprovado', 'Publicado'].includes(p.status) || p.instagram === 'Publicado') return [];
+  if (!comInstagram() || soIg(p) || !['Aprovado', 'Publicado'].includes(p.status) || p.instagram === 'Publicado') return [];
   const titulo = el('h2', {}, 'Instagram');
   if (!p.imagem) return [titulo, el('p', { className: 'apoio' }, 'O Instagram exige imagem, e este post não tem.' + (p.status === 'Aprovado' ? ' Coloque uma em Imagem, aqui em cima.' : ''))];
   const botao = (t, classe, acao) => el('button', { type: 'button', className: 'bt ' + classe, onclick: acao }, t);
@@ -676,12 +683,13 @@ function desenharPost() {
     if (/^https:/.test(p.link)) partes.push(el('a', { href: p.link, target: '_blank', rel: 'noopener' }, 'Abrir no LinkedIn'));
     corpo.replaceChildren(...partes, ...blocoInstagram(p, fazer)); return;
   }
-  if (p.status === 'Erro') partes.push(el('p', { className: 'erro' }, 'Não consegui confirmar a publicação. Veja no LinkedIn se ele saiu antes de aprovar de novo. ' + p.obs));
+  const ig1 = soIg(p), nomeRede = ig1 ? 'Instagram' : 'LinkedIn', limite = ig1 ? LIMITE_IG : 3000, livres = (ig1 ? painel.horariosInstagram : painel.horarios) || [];
+  if (p.status === 'Erro') partes.push(el('p', { className: 'erro' }, 'Não consegui confirmar a publicação. Veja no ' + nomeRede + ' se ele saiu antes de aprovar de novo. ' + p.obs));
   if (p.status === 'Aprovado') partes.push(el('p', { className: 'apoio' }, 'Na fila: sai ' + quandoFoi(p.quando)));
 
   const texto = el('textarea', { id: 'd-texto', value: editado && editado.id === p.id ? editado.texto : p.texto, aria: { label: 'Texto do post' } });
   const conta = el('span'), salvar = botao('Salvar texto', 'neutro', async () => ficar(await fazer({ acao: 'salvar', id: p.id, texto: texto.value })));
-  const contar = () => { conta.textContent = texto.value.length + ' de 3000'; conta.className = texto.value.length > 3000 ? 'ruim' : ''; salvar.hidden = texto.value === p.texto; };
+  const contar = () => { conta.textContent = texto.value.length + ' de ' + limite; conta.className = texto.value.length > limite ? 'ruim' : ''; salvar.hidden = texto.value === p.texto; };
   texto.oninput = () => { editado = { id: p.id, texto: texto.value }; contar(); }; contar();
   partes.push(texto, el('p', { className: 'conta' }, conta));
 
@@ -690,6 +698,16 @@ function desenharPost() {
     if (texto.value !== p.texto && !await fazer({ acao: 'salvar', id: p.id, texto: texto.value })) return null;
     return fazer(corpoPedido, andamento);
   };
+
+  if (temDestino()) {
+    const escolha = el('div', { className: 'seg', role: 'group' }, ['Instagram', 'LinkedIn'].map((d) => el('button', { type: 'button', className: 'bt-rede', aria: { pressed: String(d === nomeRede) }, onclick: async () => {
+      if (d === nomeRede || ocupado) return;
+      if (p.status === 'Aprovado' && !await perguntar('Mudar para ' + d + '?', 'O post sai da fila e volta para os rascunhos.', 'Mudar')) return;
+      ficar(await comTexto({ acao: 'destino', id: p.id, destino: d }, 'Mudando o destino…'));
+    } }, d === 'Instagram' ? 'Só Instagram' : 'LinkedIn')));
+    escolha.setAttribute('aria-label', 'Para onde vai este post');
+    partes.push(el('h2', {}, 'Vai para'), escolha);
+  }
 
   const foto = el('div');
   if (gerada && gerada.id === p.id) {
@@ -710,7 +728,7 @@ function desenharPost() {
     const r = await comTexto({ acao: 'gerar', id: p.id }, 'Criando a imagem. Leva uns 20 segundos…');
     if (r && r.imagem) { gerada = { id: p.id, dados: r.imagem }; desenharPost(); }
   });
-  const pedirPrompt = botao('Criar prompt', 'neutro', async () => {
+  const pedirPrompt = botao('Criar prompt', ig1 && !p.imagem && !(prompt && prompt.id === p.id) ? 'principal' : 'neutro', async () => {
     const r = await comTexto({ acao: 'prompt', id: p.id }, 'Escrevendo o prompt…');
     if (r && r.prompt) { prompt = { id: p.id, texto: r.prompt }; desenharPost(); $('d-prompt').scrollIntoView({ block: 'center' }); }
   });
@@ -719,7 +737,7 @@ function desenharPost() {
     const arq = $('d-arquivo').files[0];
     if (!arq) return;
     let dados;
-    try { dados = await encolher(arq); } catch (e) { return avisar('Não consegui abrir essa imagem. Tente JPG ou PNG.', true); }
+    try { dados = await encolher(arq, ig1); } catch (e) { return avisar('Não consegui abrir essa imagem. Tente JPG ou PNG.', true); }
     const r = await comTexto({ acao: 'enviarimagem', id: p.id, imagem: dados }, 'Enviando a imagem…');
     if (r) { imagens[p.id] = dados; gerada = null; prompt = null; desenharPost(); }
   };
@@ -731,7 +749,7 @@ function desenharPost() {
         botao('Copiar', 'principal', async () => { try { await navigator.clipboard.writeText(prompt.texto); avisar('Prompt copiado.'); } catch (e) { caixa.focus(); caixa.select(); avisar('Toque em Copiar no menu que apareceu.'); } }),
         el('a', { className: 'bt neutro', href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Abrir o Gemini')));
   }
-  const imagem = [el('h2', {}, 'Imagem'), el('div', { className: 'dupla' }, gerar, pedirPrompt), bloco, enviar];
+  const imagem = [el('h2', {}, 'Imagem'), ig1 && !p.imagem ? el('p', { className: 'apoio' }, 'O Instagram exige imagem. Crie o prompt, gere no Gemini e envie a arte aqui.') : '', el('div', { className: 'dupla' }, ig1 ? [pedirPrompt, gerar] : [gerar, pedirPrompt]), bloco, enviar];
   const descartar = botao('Descartar', 'texto perigo', async () => { if (await perguntar('Descartar o post ' + p.id + '?', 'Ele sai do app e do Telegram, mas continua na planilha.', 'Descartar')) voltar(await fazer({ acao: 'descartar', id: p.id })); });
   const semImagem = p.imagem && !gerada ? botao('Tirar a imagem', 'texto', async () => { const r = await fazer({ acao: 'semimagem', id: p.id }); delete imagens[p.id]; ficar(r); }) : '';
 
@@ -741,15 +759,17 @@ function desenharPost() {
       el('label', { className: 'campo' }, el('span', {}, 'Dia e hora de sair'), quando),
       botao('Mudar data', 'neutro', async () => { const ms = new Date(quando.value).getTime(); if (!(ms > Date.now())) return avisar('Escolha uma data futura.'); ficar(await comTexto({ acao: 'data', id: p.id, quando: ms })); }),
       botao('Publicar agora', 'principal', async () => {
-        if (await perguntar('Publicar agora no LinkedIn?', 'O post ' + p.id + ' vai para o seu perfil na hora' + (p.imagem ? ', com a imagem.' : ', sem imagem.') + (comInstagram() && p.instagram === 'Junto' ? ' Ele também está marcado para sair no Instagram.' : ''), 'Publicar')) {
+        if (await perguntar('Publicar agora no ' + nomeRede + '?', 'O post ' + p.id + ' vai para o seu ' + (ig1 ? 'Instagram' : 'perfil') + ' na hora' + (p.imagem ? ', com a imagem.' : ', sem imagem.') + (comInstagram() && p.instagram === 'Junto' ? ' Ele também está marcado para sair no Instagram.' : ''), 'Publicar')) {
           const r = await comTexto({ acao: 'publicar', id: p.id }, 'Publicando…');
           if (r) { filtro = 'publicados'; voltar(r); } else if (painel) abrir('posts');
         }
       }),
       botao('Tirar da fila', 'texto', async () => ficar(await comTexto({ acao: 'tirar', id: p.id })))), el('div', { className: 'botoes' }, ...imagem, semImagem), ...blocoInstagram(p, comTexto));
   } else {
+    const falta = ig1 && !p.imagem;
+    if (falta) partes.push(el('div', { className: 'botoes' }, ...imagem));
     // Aprovar em outra data: o Postador já aprova e agenda no mesmo pedido
-    const dia = el('input', { type: 'datetime-local', value: local(painel.horarios[0] || Date.now() + 864e5) });
+    const dia = el('input', { type: 'datetime-local', value: local(livres[0] || Date.now() + 864e5) });
     const outra = el('div', { className: 'botoes', hidden: true }, el('label', { className: 'campo' }, el('span', {}, 'Dia e hora de sair'), dia),
       botao('Confirmar esta data', 'principal', async () => {
         const ms = new Date(dia.value).getTime(); if (!(ms > Date.now())) return avisar('Escolha uma data futura.');
@@ -758,23 +778,25 @@ function desenharPost() {
     const abreData = botao('Aprovar em outra data', 'neutro', () => { outra.hidden = !outra.hidden; abreData.setAttribute('aria-expanded', String(!outra.hidden)); });
     abreData.setAttribute('aria-expanded', 'false');
     partes.push(el('div', { className: 'botoes' }, salvar,
-      botao('Aprovar' + (painel.horarios[0] ? ' · sai ' + quandoFoi(painel.horarios[0]) : ''), 'principal', async () => { const r = await comTexto({ acao: 'aprovar', id: p.id }); if (r) { filtro = 'fila'; voltar(r); } }),
+      botao(falta ? 'Aprovar (falta a imagem)' : 'Aprovar' + (livres[0] ? ' · sai ' + quandoFoi(livres[0]) : ''), falta ? 'neutro' : 'principal', async () => { const r = await comTexto({ acao: 'aprovar', id: p.id }); if (r) { filtro = 'fila'; voltar(r); } }),
       abreData, outra,
       botao('Pedir mudança', 'neutro', async () => {
         const t = await perguntar('O que mudar?', 'Em branco, o Gemini escreve outra versão do zero.' + (mudou() ? ' As suas mudanças no texto serão perdidas.' : ''), 'Refazer', 'Ex.: mais curto, sem lista');
         if (t !== null) { const r = await fazer({ acao: 'refazer', id: p.id, texto: t }, 'Reescrevendo…'); if (r) { editado = null; prompt = null; } ficar(r); }
-      })), el('div', { className: 'botoes' }, ...imagem, semImagem, descartar));
+      })), el('div', { className: 'botoes' }, ...(falta ? [] : imagem), semImagem, descartar));
   }
   corpo.replaceChildren(...partes);
 }
-/** Deixa a arte em JPG com até 1600 pixels: leve para enviar e nítida no LinkedIn. */
-async function encolher(arq) {
+/** Deixa a arte em JPG com até 1600 pixels: leve para enviar e nítida.
+    Para o Instagram, completa com preto o que faltar para caber na proporção aceita (de 4:5 a 1,91:1), sem cortar nada. */
+async function encolher(arq, paraIg) {
   const foto = await createImageBitmap(arq);
   const k = Math.min(1, 1600 / Math.max(foto.width, foto.height));
-  const tela = el('canvas', { width: Math.round(foto.width * k), height: Math.round(foto.height * k) });
+  const w = Math.round(foto.width * k), h = Math.round(foto.height * k);
+  const tela = el('canvas', { width: paraIg ? Math.max(w, Math.ceil(h * 0.8)) : w, height: paraIg ? Math.max(h, Math.ceil(w / 1.91)) : h });
   const c = tela.getContext('2d');
   c.fillStyle = '#000'; c.fillRect(0, 0, tela.width, tela.height);
-  c.drawImage(foto, 0, 0, tela.width, tela.height);
+  c.drawImage(foto, Math.round((tela.width - w) / 2), Math.round((tela.height - h) / 2), w, h);
   return tela.toDataURL('image/jpeg', 0.9);
 }
 const local = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
@@ -1095,6 +1117,7 @@ const fazConta = { posts: [
   { id: 4, texto: 'A nota chega, o valor bate, mas a retenção ficou de fora.\n\nEste é um texto de exemplo.\n\n#Exemplo', status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false },
   { id: 3, texto: 'Outro rascunho de exemplo, curto e direto.', status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false },
   { id: 2, texto: 'Post de exemplo que já está na fila.', status: 'Aprovado', quando: Date.now() + 3 * 864e5, link: '', obs: '', imagem: false },
+  { id: 5, destino: 'Instagram', texto: 'Post de exemplo só para o Instagram.\n\n#exemplo', status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false },
   { id: 1, texto: 'Post de exemplo já publicado.', status: 'Publicado', quando: 0, link: '', obs: 'Publicado (exemplo)', imagem: false }] };
 function casaExemplo() {
   const h = (dias) => { const d = new Date(Date.now() + dias * 864e5); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
@@ -1111,7 +1134,7 @@ async function apiExemplo(p) {
     resultado: 'No que deu, com os limites.', comando: 'Você é meu professor de [matéria]. Faça uma pergunta por vez e espere minha resposta.', tempo: '10 minutos', custo: 'Grátis' })) };
   if (['leitura', 'conta', 'bandeira', 'desfazer'].includes(p.acao)) return Object.assign(casaExemplo(), { aviso: 'Anotado (exemplo, nada foi guardado).' });
   const post = fazConta.posts.find((x) => x.id === p.id);
-  const base = () => ({ ok: true, versao: 2, instagramLigado: true, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
+  const base = () => ({ ok: true, versao: 4, instagramLigado: true, horariosInstagram: [Date.now() + 864e5], posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],
     vigia: { quando: Date.now(), itens: [{ nome: 'Postador', ok: true, detalhe: 'Funcionando' }, { nome: 'Robô de Notícias', ok: true, detalhe: 'Funcionando, com 5 fontes' }, { nome: 'Rotina de exemplo', ok: false, detalhe: 'Não roda há 3 dias.' }, { nome: 'Backup', ok: null, detalhe: 'O primeiro sai no domingo.' }] } });
   if (p.acao === 'clipping') return p.so && p.horas === 168 ? { ok: true, itens: null } : { ok: true, quando: Date.now(), erros: [], assuntos: [], itens: [
     { id: 'a', assunto: 'Reforma tributária', titulo: 'Título de exemplo sobre a reforma tributária', resumo: 'O que mudou, em uma linha. Quem é afetado, em outra.', fonte: 'Fonte de exemplo', link: 'https://example.com/' },
@@ -1119,6 +1142,7 @@ async function apiExemplo(p) {
   if (p.acao === 'ideia') fazConta.posts.unshift({ id: Math.max(...fazConta.posts.map((x) => x.id)) + 1, texto: 'Rascunho de exemplo sobre: ' + p.texto, status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false });
   if (['pronto', 'corrigir', 'editar'].includes(p.acao)) fazConta.posts.unshift({ id: Math.max(...fazConta.posts.map((x) => x.id)) + 1, texto: p.texto, status: 'Rascunho', quando: 0, link: '', obs: '', imagem: false });
   if (p.acao === 'salvar') post.texto = p.texto;
+  if (p.acao === 'destino') { post.destino = p.destino; post.status = 'Rascunho'; }
   if (p.acao === 'aprovar') { post.status = 'Aprovado'; post.quando = Date.now() + 4 * 864e5; }
   if (p.acao === 'data') { post.status = 'Aprovado'; post.quando = p.quando; }
   if (p.acao === 'tirar') post.status = 'Rascunho';
