@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const URL_OK = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
 const PROVA = '2027-03-14';            // data prevista da prova do CRC
 /* Mude junto com o CACHE do sw.js a cada publicação. */
-const VERSAO = '23', ATUALIZADA = '31/12/2026 às 18:17';
+const VERSAO = '24', ATUALIZADA = '01/01/2027 às 15:45';
 const MEU_CRC = 'https://halexandre1.github.io/Meu_CRC/';
 const META_SEMANA = 4;                 // dias de estudo por semana
 
@@ -187,6 +187,7 @@ function desenharInicio() {
   if (casaLigada() && !casa && !casaLendo && !casaErro) lerCasa();
   if (!clips[24] && !buscando) buscarClipping({ so: true }, 24);
   const salvo = exemplo ? {} : guarda.ler('resumo') || {}, ligada = casaLigada();
+  if (painel && !pratica && !praticaLendo && !praticaErro) lerPratica();
   const P = painel ? doPainel() : salvo.p, C = !ligada ? null : casa ? daCasa() : salvo.c && salvo.c.contas, clip = clips[24], NOMES = { luz: 'Luz', agua: 'Água' };
   // só está em dia quando tudo respondeu agora
   const falhou = [painelErro && 'posts e robôs', ligada && casaErro && 'contas da casa'].filter(Boolean);
@@ -213,13 +214,14 @@ function desenharInicio() {
   $('i-corpo').replaceChildren(
     resumo('Clipping', noticias, () => abrir('clipping')),
     resumo('Normas', [ultimo ? quantos(atos.filter((a) => a.data === ultimo).length, 'norma', 'normas') + ' em ' + diaMes(ultimo).slice(0, 5) : vazio(normas), dolar && dolar.valor ? 'Dólar R$ ' + Number(dolar.valor).toFixed(4).replace('.', ',') : ''], () => alertas('normas')),
+    resumo('IA na Prática', linhasDaPratica(salvo.i), () => alertas('pratica')),
     resumo('Posts', [!P ? semPainel : P.fila ? 'Próximo sai ' + quandoFoi(P.fila) : 'Nenhum post na fila'], () => abrirPosts('fila')),
     resumo('Casa', !ligada ? ['Ainda não conectada'] : C && C.length ? ['Próxima leitura', C.map((c) => NOMES[c.k] + (c.fim ? ' ' + diaCurto(c.fim) : ' sem previsão')).join(' · ')] : [casaErro ? NAO_LEU : C ? 'Nenhuma conta anotada' : 'Carregando…'], () => abrir('casa')),
     resumo('Cinema', [passando.length ? quantos(passando.length, 'filme', 'filmes') + ' em cartaz' : car.dados ? 'Sem lista de cartaz agora' : vazio(car), prox ? 'Estreia ' + diaMes(prox.estreia).slice(0, 5) + ': ' + prox.titulo : ''], () => alertas('cinema')),
     resumo('Robôs', [!P ? semPainel : !P.vigia ? 'Ainda não conferidos' : P.ruins ? quantos(P.ruins, 'precisa', 'precisam') + ' de atenção' : parado ? 'Conferência atrasada' : 'Todos funcionando'], () => abrir('robos')));
 }
 $('b-voltar').onclick = () => abrir('inicio');
-$('i-atualizar').onclick = () => { ['normas', 'bilheteria', 'estreias', 'cartaz', 'ptax'].forEach(lerSite); if (casaLigada()) lerCasa(); if (!buscando && !(clips[24] && clips[24].itens)) { delete clips[24]; } carregar(); desenharInicio(); };
+$('i-atualizar').onclick = () => { ['normas', 'bilheteria', 'estreias', 'cartaz', 'ptax'].forEach(lerSite); if (casaLigada()) lerCasa(); if (!buscando && !(clips[24] && clips[24].itens)) { delete clips[24]; } pratica = null; praticaErro = ''; carregar(); desenharInicio(); };
 
 /* ---------- Cartão do CRC ---------- */
 function semana() { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -343,10 +345,12 @@ function dataDaLista() {
   const d = (n) => lidos[n] && lidos[n].dados, n = d('normas'), i = d('ia'), c = d('estreias');
   if (tipo === 'normas') return n ? String(n.atualizado_em || '') : '';
   if (tipo === 'ia') return i && i[0] ? diaMes(i[0].dia) : '';
+  if (tipo === 'pratica') return pratica && pratica.itens[0] ? diaPratica(pratica.itens[0].quando) : '';
   const q = c && new Date(c.atualizado_em);
   return q && !isNaN(q) ? diaMes(q.getFullYear() + '-' + p2(q.getMonth() + 1) + '-' + p2(q.getDate())) + ' ' + p2(q.getHours()) + ':' + p2(q.getMinutes()) : '';
 }
 $('l-atualizar').onclick = async () => {
+  if (tipo === 'pratica') { await lerPratica(); avisar(praticaErro || 'Lista atualizada.', !!praticaErro); return; }
   const nomes = ARQUIVOS_DE[tipo], b = $('l-atualizar'), marca = () => { const c = tipo === 'normas' && cotacao(); return dataDaLista() + (c ? ' ' + c.data + c.valor : ''); }, antes = marca();
   b.disabled = true; b.textContent = 'Lendo…';
   await Promise.all(nomes.map(lerSite));
@@ -358,7 +362,7 @@ $('l-atualizar').onclick = async () => {
 function desenharAlertas() {
   $('l-filtros').hidden = tipo !== 'normas';
   let partes;
-  try { partes = { normas: verNormas, ia: verIA, cinema: verCinema }[tipo](); }
+  try { partes = { normas: verNormas, ia: verIA, pratica: verPratica, cinema: verCinema }[tipo](); }
   catch (e) { partes = [el('p', { className: 'erro vazio', role: 'alert' }, 'Recebi os dados num formato diferente do esperado.')]; }
   $('l-corpo').replaceChildren(...partes.flat().filter(Boolean));
   const quando = dataDaLista();
@@ -403,6 +407,59 @@ function verIA() {
   return topo.concat(dias.map((d) => [el('h2', {}, 'Novidades de ' + diaMes(d.dia)), (d.destaques || []).slice().sort((a, b) => (b.importancia || 0) - (a.importancia || 0)).map((x) =>
     cartao(x.titulo, x.link, x.explicacao, [x.empresa, x.categoria].filter(Boolean).join(' · '), botaoPost(x.link, x.titulo + '\n' + semLink(x.explicacao) + '\n' + x.link)))]).flat())
     .concat(el('p', { className: 'vazio' }, 'Resumo feito por IA: confira na matéria.'));
+}
+
+/* ---------- IA na Prática ----------
+   Histórias que o robô já mandou no Telegram. Vêm pelo Postador, com a mesma senha. Não usa IA para mostrar. */
+let pratica = null, praticaLendo = false, praticaErro = '';
+const diaPratica = (ms) => { const d = new Date(ms); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1); };
+async function lerPratica() {
+  if (praticaLendo || !(cfg || exemplo)) return;
+  praticaLendo = true; praticaErro = ''; if (vista === 'alertas' && tipo === 'pratica') desenharAlertas();
+  try {
+    const r = await pedir({ acao: 'pratica' });
+    if (!Array.isArray(r.itens)) throw new Error('Recebi os dados num formato diferente do esperado.');
+    pratica = r;
+    const a = r.itens[0];
+    guardarResumo('i', { n: a ? r.itens.filter((x) => diaPratica(x.quando) === diaPratica(a.quando)).length : 0, dia: a ? a.quando : 0, ligado: !!r.ligado });
+  } catch (e) {
+    if (e.senha) { praticaLendo = false; return senhaMudou(); }
+    praticaErro = e.message === 'Pedido incompleto.' ? 'Falta o código novo do Postador. Cole, salve e publique como Nova versão.' : e.message;
+  }
+  praticaLendo = false;
+  if (vista === 'alertas' && tipo === 'pratica') desenharAlertas(); if (vista === 'inicio') desenharInicio();
+}
+function linhasDaPratica(s) {
+  if (praticaErro) return [NAO_LEU];
+  if (!s && exemplo && pratica) s = { n: pratica.itens.length, dia: pratica.itens[0].quando, ligado: true };
+  if (!s) return ['Carregando…'];
+  return !s.ligado ? ['Ainda não ligada'] : s.n ? [quantos(s.n, 'história', 'histórias') + ' em ' + diaPratica(s.dia), pratica && pratica.itens[0] ? pratica.itens[0].titulo : ''] : ['A primeira edição ainda não saiu'];
+}
+async function copiarComando(t) {
+  try { await navigator.clipboard.writeText(t); avisar('Comando copiado. Cole na IA que preferir.'); }
+  catch (e) { avisar('Não consegui copiar. Segure o dedo no texto e toque em Copiar.', true); }
+}
+function historia(h) {
+  const parte = (t, v) => v ? [el('h3', {}, t), el('p', {}, v)] : [];
+  const mais = el('section', { className: 'historia', hidden: true }, parte('O que a pessoa fez', h.oQueFez), parte('No que deu', h.resultado),
+    h.comando ? [el('h3', {}, 'Faça você'), el('p', { className: 'comando' }, h.comando), el('button', { type: 'button', className: 'bt neutro largo', onclick: () => copiarComando(h.comando) }, 'Copiar comando')] : [],
+    el('p', { className: 'simples' }, 'Tempo: ' + (h.tempo || 'não informado') + ' · Custo: ' + (h.custo || 'não informado')));
+  const abre = el('button', { type: 'button', className: 'bt texto abre', aria: { expanded: 'false', label: 'Ver tudo: ' + h.titulo } }, 'Ver tudo');
+  abre.onclick = () => { mais.hidden = !mais.hidden; abre.textContent = mais.hidden ? 'Ver tudo' : 'Fechar'; abre.setAttribute('aria-expanded', String(!mais.hidden)); };
+  const ideia = [h.titulo, 'História real de outra pessoa que usou IA (' + h.ferramenta + ').', 'O problema: ' + h.problema, 'O que ela fez: ' + h.oQueFez, 'Resultado: ' + h.resultado,
+    'Conte como história de outra pessoa, nunca como experiência minha. Use só os fatos acima e termine com o que dá para aprender com ela.', h.link].join('\n');
+  return el('article', { className: 'noticia' }, el('a', { href: linkOk(h.link), target: '_blank', rel: 'noopener noreferrer' }, h.titulo), el('p', {}, h.problema),
+    el('p', { className: 'simples' }, [h.tema, h.ferramenta].filter(Boolean).join(' · ')), mais, el('div', {}, abre, botaoPost(h.link, ideia)));
+}
+function verPratica() {
+  if (!pratica && !praticaLendo && !praticaErro) lerPratica();
+  if (praticaErro && !pratica) return [el('p', { className: 'erro vazio', role: 'alert' }, praticaErro), el('button', { type: 'button', className: 'bt neutro largo', onclick: lerPratica }, 'Tentar de novo')];
+  if (!pratica) return [el('p', { className: 'vazio', role: 'status' }, 'Carregando…')];
+  if (!pratica.ligado) return [el('p', { className: 'vazio' }, 'Falta ligar. Na planilha do Postador, abra o menu Postador LinkedIn e rode o item 8.')];
+  if (!pratica.itens.length) return [el('p', { className: 'vazio' }, 'A primeira edição ainda não saiu. Ela chega na sexta, por volta das 18h.')];
+  let dia = '';
+  return pratica.itens.map((h) => { const d = diaPratica(h.quando), novo = d !== dia; dia = d; return [novo ? el('h2', {}, 'Edição de ' + d) : '', historia(h)]; }).flat()
+    .concat(el('p', { className: 'vazio' }, 'Resumo feito por IA: confira na história original.'));
 }
 
 /* Top 10 das IAs. Guarda só o ranking do último post, para dizer o que mudou de uma semana para a outra. */
@@ -1049,6 +1106,9 @@ function casaExemplo() {
 async function apiExemplo(p) {
   await new Promise((r) => setTimeout(r, 250));
   if (p.acao === 'casa') return casaExemplo();
+  if (p.acao === 'pratica') return { ok: true, ligado: true, itens: [1, 2].map((n) => ({ link: 'https://usefulai.com/stories/exemplo-' + n, tema: n === 1 ? 'provas' : 'casa', quando: Date.now(), ferramenta: 'IA de exemplo',
+    titulo: 'História de exemplo ' + n + ': um título do tamanho que costuma chegar', problema: 'Uma frase de exemplo sobre a pessoa e o problema dela.', oQueFez: 'O que a pessoa fez com a IA, em duas ou três frases de exemplo.',
+    resultado: 'No que deu, com os limites.', comando: 'Você é meu professor de [matéria]. Faça uma pergunta por vez e espere minha resposta.', tempo: '10 minutos', custo: 'Grátis' })) };
   if (['leitura', 'conta', 'bandeira', 'desfazer'].includes(p.acao)) return Object.assign(casaExemplo(), { aviso: 'Anotado (exemplo, nada foi guardado).' });
   const post = fazConta.posts.find((x) => x.id === p.id);
   const base = () => ({ ok: true, versao: 2, instagramLigado: true, posts: fazConta.posts.map((x) => ({ ...x })), horarios: [Date.now() + 4 * 864e5],

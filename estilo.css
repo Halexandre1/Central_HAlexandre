@@ -175,3 +175,10 @@ footer{margin-top:28px;color:var(--apoio);font-size:14px}
 .resumo small{display:block;color:var(--apoio);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #v-inicio .crc{padding:8px 14px;margin-bottom:4px}
 #v-inicio .crc a{font-size:15px;padding:3px 0}
+/* IA na Prática */
+#l-tipo button{font-size:14px;padding:0 3px;line-height:1.2}
+.historia h3{font-size:15px;margin:16px 0 0;color:var(--ouro)}
+.historia p{margin:4px 0 0}
+.historia .comando{background:var(--campo);border-radius:10px;padding:12px;margin:8px 0;user-select:text;-webkit-user-select:text}
+.historia .simples{margin-top:12px}
+.noticia div .abre{padding-left:0}
